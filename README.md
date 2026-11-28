@@ -55,7 +55,11 @@ Install JDK 21, Android SDK Platform 37.0 (`platforms;android-37.0`) and Build T
 ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-The installable debug APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `gradlew.bat`.
+The installable debug APK is `app/build/outputs/apk/debug/app-debug.apk`. For an unsigned release APK, run `./gradlew :app:assembleRelease`. The release build uses R8 to shrink and optimize code and remove unused resources. On Windows, use `gradlew.bat`.
+
+The **Build APK** GitHub Actions workflow tests and builds pull requests. On `main`, pushes and manual runs also produce the signed **HyperOSTorch-release** artifact with an APK and `SHA256SUMS`. Signing runs on a separate runner using the repository Actions secrets `ANDROID_KEYSTORE_BASE64` (base64 PKCS#12, alias `hyperostorch`) and `ANDROID_KEYSTORE_PASSWORD`. The workflow verifies the release certificate before uploading the APK.
+
+The release certificate differs from the debug certificate. Uninstall the debug build once when switching to the Actions APK; later builds signed with the same release key can update it in place.
 
 ## Troubleshooting
 
@@ -67,4 +71,4 @@ The installable debug APK is `app/build/outputs/apk/debug/app-debug.apk`. On Win
 
 ## Credits
 
-The sysfs approach and defaults come from `系统界面组件修改.sh`, which credits AetherPX, KameYuki and 相见即是缘.
+KameYuki and 相见即是缘.

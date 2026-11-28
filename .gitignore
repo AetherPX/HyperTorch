@@ -8,3 +8,8 @@ local.properties
 *.dex
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pk8
+keystore.pass
+keystore.properties

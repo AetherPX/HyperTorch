@@ -55,7 +55,11 @@
 ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-可安装的调试版 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。Windows 可使用 `gradlew.bat`。
+可安装的调试版 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。运行 `./gradlew :app:assembleRelease` 可构建未签名的正式版：R8 会压缩、优化代码并移除未使用的资源。Windows 可使用 `gradlew.bat`。
+
+GitHub Actions 的 **Build APK** 工作流会测试并构建拉取请求。推送到 `main` 或在 `main` 上手动运行后，可下载 **HyperOSTorch-release** 产物，内含已签名 APK 和 `SHA256SUMS`。签名在独立的运行器上进行，使用仓库 Actions Secrets 中的 `ANDROID_KEYSTORE_BASE64`（Base64 编码的 PKCS#12 密钥库，别名为 `hyperostorch`）和 `ANDROID_KEYSTORE_PASSWORD`；证书校验通过后才上传 APK。
+
+正式版与调试版证书不同。首次切换到 Actions 构建的 APK 时需先卸载调试版；之后使用同一正式密钥签名的版本可直接覆盖安装。
 
 ## 排查
 
@@ -67,4 +71,4 @@
 
 ## 致谢
 
-sysfs 方案及默认值来自 `系统界面组件修改.sh`，脚本署名为 AetherPX，并致谢 KameYuki、相见即是缘。
+KameYuki、相见即是缘。
