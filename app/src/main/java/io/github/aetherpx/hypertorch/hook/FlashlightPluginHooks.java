@@ -24,6 +24,7 @@ import io.github.libxposed.api.error.HookFailedError;
 final class FlashlightPluginHooks {
     private static final String PREFIX = "miui.systemui.flashlight.";
     private static final String MANAGER = PREFIX + "MiFlashlightManager";
+    private static final Float BUTTON_RESET_STRENGTH = 0.5f;
 
     private final TorchModule module;
     private final Set<Class<?>> installed = new HashSet<>();
@@ -133,28 +134,23 @@ final class FlashlightPluginHooks {
             lookupManager.setAccessible(true);
             Method lookup = cameraLookup.getDeclaredMethod("invokeSuspend", Object.class);
 
-            Class<?> controller = Class.forName(PREFIX + "MiFlashlightController", false, loader);
-            Method setProgress = controller.getDeclaredMethod("setFlashlightStatus", float.class);
-            Method save = manager.getDeclaredMethod("saveLogicStrength", float.class);
-
-            // These callers must reach the strength preference hook even with ART inlining.
-            module.deoptimize(setProgress);
-            handles.add(module.installHook(save, chain -> {
-                if (chain.getArg(0).equals(stockReset.get())) {
-                    return null;
-                }
-                return chain.proceed();
-            }));
-            handles.add(module.installHook(setProgress, chain -> {
-                return (float) chain.getArg(0) == 0f ? preserveStrength(chain, 1f) : chain.proceed();
-            }));
             if (current) {
+                Class<?> controller = Class.forName(PREFIX + "MiFlashlightController", false, loader);
                 Method switchClick = controller.getDeclaredMethod("onSwitchLottieViewClick", View.class);
+                Method save = manager.getDeclaredMethod("saveLogicStrength", float.class);
                 // The newer panel's synthetic click listener delegates through this bridge.
                 module.deoptimizeIfPresent(loader, controller.getName(), "a", controller, View.class);
                 module.deoptimizeIfPresent(loader, PREFIX + "a", "onClick", View.class);
                 module.deoptimize(switchClick);
-                handles.add(module.installHook(switchClick, chain -> preserveStrength(chain, 0.5f)));
+                // Suppress the button's 50% reset. The slider saves 100% itself when it turns the light off.
+                handles.add(module.installHook(save, chain -> {
+                    if (BUTTON_RESET_STRENGTH.equals(stockReset.get())
+                            && BUTTON_RESET_STRENGTH.equals(chain.getArg(0))) {
+                        return null;
+                    }
+                    return chain.proceed();
+                }));
+                handles.add(module.installHook(switchClick, this::preserveButtonStrength));
             }
             handles.add(module.installHook(lookup, chain -> {
                 Object result = chain.proceed();
@@ -179,9 +175,9 @@ final class FlashlightPluginHooks {
         }
     }
 
-    private Object preserveStrength(Chain chain, float stockValue) throws Throwable {
+    private Object preserveButtonStrength(Chain chain) throws Throwable {
         Float previous = stockReset.get();
-        stockReset.set(stockValue);
+        stockReset.set(BUTTON_RESET_STRENGTH);
         try {
             return chain.proceed();
         } finally {

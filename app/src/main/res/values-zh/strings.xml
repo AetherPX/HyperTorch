@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_description">启用澎湃 OS 手电筒亮度滑块，下次开灯时恢复上次亮度。</string>
-    <string name="intro">在系统手电筒界面调节亮度。关灯后再次开启时，会恢复上次使用的亮度。</string>
+    <string name="module_description">启用澎湃 OS 原生手电筒亮度滑块，使用开关关灯时记住亮度。</string>
+    <string name="intro">将滑块拖到 0 关灯，下次开灯时使用设定的最大亮度。用面板按钮或控制中心磁贴关灯，则保留当前亮度。</string>
     <string name="framework_title">LSPosed 连接</string>
     <string name="framework_waiting">正在等待 LSPosed。请在管理器中启用模块，再重新打开此页面。</string>
     <string name="framework_connecting">正在连接框架…</string>
