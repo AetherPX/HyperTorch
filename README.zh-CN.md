@@ -1,0 +1,61 @@
+# 澎湃手电筒
+
+[English](README.md) · 简体中文
+
+这是一个为小米澎湃 OS 原生手电筒界面编写的 LSPosed 模块。设备的 Camera2 能开关手电筒、但不支持调节亮度时，模块启用系统亮度滑块，并将亮度写入可配置的 LED sysfs 节点。下一次开灯时，沿用上次亮度。
+
+## 兼容性
+
+- Android 13 或更新版本；[Vector 2.2+](https://github.com/JingMatrix/Vector/releases) 或其他支持 **现代 Xposed API 102** 和远程配置的 LSPosed 版本。
+- 系统界面组件（`miui.systemui.plugin`）需要提供原生手电筒面板。适配依据是下表的两份 APK，实际效果仍需真机确认。
+- Camera2 必须能够正常开关手电筒。接收开关命令的进程（通常是 `com.android.systemui`）还必须能写入亮度节点。设备已 Root、已安装 LSPosed，并不意味着这个进程能写节点。
+
+## 安装与配置
+
+1. 安装模块 APK，在 LSPosed 中启用模块，作用域勾选 **系统界面**（`com.android.systemui`）与 **系统界面组件**（`miui.systemui.plugin`）。
+2. 重启手机，使系统界面和组件加载模块。打开 **澎湃手电筒** 查看或保存配置。
+3. 从控制中心进入系统手电筒面板，拖动亮度滑块。可分别在面板和控制中心磁贴上关灯再开灯，检查是否恢复了上次亮度。
+
+| 配置项 | `系统界面组件修改.sh` 中的默认值 |
+| --- | --- |
+| 亮度最小值 | `13` |
+| 亮度最大值 | `130` |
+| 亮度节点 | `/sys/class/leds/led:torch_0/brightness` |
+
+最小值和最大值须为正整数，且最小值不得大于最大值。节点须填写 `/sys/` 下的绝对路径，亮度范围以设备驱动支持的值为准。模块将正亮度档位换算为 `向下取整(档位 × 最大值 / 100)`，低于最小值时写入最小值；`0` 保留给关灯。新范围在下一次调节或开灯时生效；修改节点后，关灯再开灯即可使用新节点。界面默认跟随系统语言，也可在 Android 应用语言设置中选用简体中文或英语。
+
+## 新旧版差异与亮度记忆
+
+| 系统界面组件版本 | DEX | 相机命令接收器 | `saveTorchStatus` |
+| --- | --- | --- | --- |
+| `17.0.2.50.1` | `classes3.dex` | `MiFlashlightOperationReceiver` | `MiFlashlightManager.saveTorchStatus(boolean)` |
+| `18.3.2.40.1` | `classes2.dex` | `MiFlashlightOnSystemUiReceiver` | `ToggleChangeReceiver.Companion.saveTorchStatus(Context, boolean)` |
+
+两版的滑块亮度都保存在 `Settings.Global` 的 `mi_flashlight_strength`，以 `0–1` 的比例表示。旧版可以在管理器的 `saveTorchStatus()` 内调用 `operateBright()`，通过当前管理器读回这个比例。新版的 `saveTorchStatus()` 只写入开关状态，方法内没有管理器实例；开关状态通知和面板的相机回调都可能调用它。
+
+原生面板运行在 `miui.systemui.plugin:flashlight` 进程。`18.3.2.40.1` 把相机命令发给 `com.android.systemui`，由 `LocalMiuiQSTilePlugin` 在该进程注册新版接收器。因此模块的作用域包含两个包，也会获取系统界面进程里动态加载的组件类加载器。
+
+模块在管理器初始化及识别相机后将逻辑最大档设为 `100`，使原生界面通过亮度调节检查。组件的相机接收器走原有的 `CameraManager.setTorchMode()` 分支，开灯成功后再把滑块对应的亮度写入 sysfs。系统界面通过 `setTorchMode()` 直接打开主后置手电筒时，模块用同样的整数档位换算恢复内置设置保存的亮度。面板滑到零关灯时的 `100%` 重置，以及新版部分机型点击“超级手电筒”按钮时的 `50%` 重置，不会再覆盖记忆值。开关状态、低电量和温控事件仍由系统处理。
+
+模块 APK 不包含小米 APK、社区脚本或反编译 JAR。
+
+## 构建
+
+安装 JDK 21、Android SDK Platform 37.0（`platforms;android-37.0`）和 Build Tools 36.0.0。将 `ANDROID_HOME` 指向 SDK 目录，或在 `local.properties` 中设置 `sdk.dir`。
+
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
+
+可安装的调试版 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。Windows 可使用 `gradlew.bat`。
+
+## 排查
+
+- 设置一直显示等待框架：确认模块已启用、管理器支持 API 102 或更新版本，然后重新打开设置界面。
+- 原生面板不显示滑块：检查两项作用域，并在 LSPosed 日志中搜索 `HyperOSTorch` 下的 `Installed flashlight hooks via …`。ROM 本身需要提供进入原生手电筒面板的入口。
+- 滑块能动、灯光不变：在相同日志中查找 `Cannot write brightness node`。`ENOENT` 通常表示节点路径不正确；`EACCES` 或 `EPERM` 表示目标进程没有节点写权限。模块使用进程已有的权限。
+- 如需恢复原状，在 LSPosed 中禁用模块并重启手机。
+
+## 致谢
+
+sysfs 方案及默认值来自 `系统界面组件修改.sh`，脚本署名为 AetherPX，并致谢 KameYuki、相见即是缘。

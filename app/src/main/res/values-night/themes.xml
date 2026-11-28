@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TorchTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#69DCC6</item>
+        <item name="android:windowBackground">#131C26</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:statusBarColor">#131C26</item>
+        <item name="android:navigationBarColor">#131C26</item>
+    </style>
+</resources>

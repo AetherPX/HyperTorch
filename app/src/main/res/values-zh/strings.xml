@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">澎湃手电筒</string>
+    <string name="module_description">启用澎湃 OS 手电筒亮度滑块，下次开灯时恢复上次亮度。</string>
+    <string name="intro">在系统手电筒界面调节亮度。关灯后再次开启时，会恢复上次使用的亮度。</string>
+    <string name="framework_title">LSPosed 连接</string>
+    <string name="framework_waiting">正在等待 LSPosed。请在管理器中启用模块，再重新打开此页面。</string>
+    <string name="framework_connecting">正在连接框架…</string>
+    <string name="framework_connected">已连接 %1$s（API %2$d）</string>
+    <string name="framework_incompatible">当前框架为 API %1$d。本模块需要 API 102 或更新版本。</string>
+    <string name="framework_unavailable">无法读取框架配置。请检查连接后重新打开此页面。</string>
+    <string name="brightness_title">亮度范围</string>
+    <string name="minimum_label">最小值</string>
+    <string name="maximum_label">最大值</string>
+    <string name="brightness_help">数值直接写给驱动，0 保留用于关灯。</string>
+    <string name="node_label">亮度节点</string>
+    <string name="node_help">请填写 sysfs 的绝对路径。修改节点后，关灯再开灯即可使用新节点。</string>
+    <string name="defaults">载入默认值</string>
+    <string name="save">保存</string>
+    <string name="saving">正在保存…</string>
+    <string name="saved">已保存。下次调节亮度或开灯时使用新范围。</string>
+    <string name="save_failed">无法将配置保存到框架。</string>
+    <string name="defaults_loaded">已载入默认值，点击保存后生效。</string>
+    <string name="brightness_error">请输入正整数。</string>
+    <string name="range_error">最大值不能小于最小值。</string>
+    <string name="path_error">请输入 /sys/ 下的绝对文件路径，不能包含 . 或 .. 路径段。</string>
+</resources>

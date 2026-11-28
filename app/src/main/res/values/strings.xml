@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HyperOS Torch</string>
+    <string name="module_description">Enable the HyperOS flashlight slider and restore its last brightness.</string>
+    <string name="intro">Use the system flashlight slider to adjust brightness. The last level is restored when you turn the light back on.</string>
+    <string name="framework_title">LSPosed connection</string>
+    <string name="framework_waiting">Waiting for LSPosed. Enable the module in the manager and reopen this screen.</string>
+    <string name="framework_connecting">Connecting to the framework…</string>
+    <string name="framework_connected">Connected to %1$s (API %2$d)</string>
+    <string name="framework_incompatible">API %1$d detected. This module requires API 102 or later.</string>
+    <string name="framework_unavailable">Could not read the framework settings. Check the connection and reopen this screen.</string>
+    <string name="brightness_title">Brightness range</string>
+    <string name="minimum_label">Minimum</string>
+    <string name="maximum_label">Maximum</string>
+    <string name="brightness_help">These are raw driver values. Zero is reserved for turning the light off.</string>
+    <string name="node_label">Brightness node</string>
+    <string name="node_help">Use an absolute sysfs path. Changes to the node take effect after turning the light off and on.</string>
+    <string name="defaults">Load defaults</string>
+    <string name="save">Save</string>
+    <string name="saving">Saving…</string>
+    <string name="saved">Saved. The range applies on the next flashlight adjustment or turn-on.</string>
+    <string name="save_failed">Could not save settings to the framework.</string>
+    <string name="defaults_loaded">Defaults loaded. Tap Save to apply them.</string>
+    <string name="brightness_error">Enter a positive whole number.</string>
+    <string name="range_error">Maximum must be greater than or equal to minimum.</string>
+    <string name="path_error">Enter an absolute file path under /sys/ without . or .. segments.</string>
+</resources>
