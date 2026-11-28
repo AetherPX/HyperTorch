@@ -25,63 +25,43 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
-      - name: Test, lint and build with R8
-        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
-      - name: Check packaged LSPosed metadata
-        run: |
-          set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
-          for file in java_init.list module.prop scope.list; do
-            unzip -p "$apk" "META-INF/xposed/$file" | cmp - "app/src/main/resources/META-INF/xposed/$file"
-          done
-      - name: Pass the unsigned APK to the signing job
+      - name: Run unit tests, lint and R8 checks
+        if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease :app:minifyReleaseWithR8
+      - name: Test, lint and assemble signed release APK
+        id: release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unsigned-apk
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: error
-          retention-days: 1
-
-  sign:
-    needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: unsigned-apk
-          path: unsigned
-      - name: Install signing tools
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
-      - name: Sign and verify the APK
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          HYPEROSTORCH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${KEYSTORE_BASE64:?missing signing keystore}" "${KEYSTORE_PASSWORD:?missing keystore password}"
+          : "${KEYSTORE_BASE64:?missing signing keystore}" "${HYPEROSTORCH_KEYSTORE_PASSWORD:?missing keystore password}"
           umask 077
           keystore=$(mktemp "$RUNNER_TEMP/hyperostorch.XXXXXXXX")
           trap 'rm -f -- "$keystore"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset KEYSTORE_BASE64
-
+          HYPEROSTORCH_KEYSTORE="$keystore" ./gradlew --no-daemon --no-configuration-cache --console=plain \
+            :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Verify signed APK and LSPosed metadata
+        id: verify
+        if: steps.release.outcome == 'success'
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          mkdir -p signed
-          apk=signed/HyperOSTorch-release.apk
-          "$tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias hyperostorch \
-            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
-            --v4-signing-enabled false --out "$apk" unsigned/app-release-unsigned.apk
-          unset KEYSTORE_PASSWORD
           "$tools/zipalign" -c -P 16 4 "$apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 6969d0655666986765d11055f064775126935f2ec23baa12adbed77a0dc7a0bb' "$RUNNER_TEMP/signature.txt"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 6969d0655666986765d11055f064775126935f2ec23baa12adbed77a0dc7a0bb'
+          for file in java_init.list module.prop scope.list; do
+            unzip -p "$apk" "META-INF/xposed/$file" | cmp - "app/src/main/resources/META-INF/xposed/$file"
+          done
+          mkdir -p signed
+          cp "$apk" signed/HyperOSTorch-release.apk
           (cd signed && sha256sum HyperOSTorch-release.apk > SHA256SUMS)
       - name: Upload signed APK and checksum
+        if: steps.verify.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HyperOSTorch-release

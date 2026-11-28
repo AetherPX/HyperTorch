@@ -15,8 +15,20 @@ android {
         versionName = "1.2.0"
     }
 
+    val releaseSigning = providers.environmentVariable("HYPEROSTORCH_KEYSTORE").orNull?.let { path ->
+        signingConfigs.create("release") {
+            storeFile = file(path)
+            storeType = "PKCS12"
+            keyAlias = "hyperostorch"
+            storePassword = providers.environmentVariable("HYPEROSTORCH_KEYSTORE_PASSWORD").get()
+            keyPassword = storePassword
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = releaseSigning
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -6,8 +6,10 @@
 
 ## 兼容性
 
+模块不限制机型。其他小米旧设备若满足以下条件，也可能正常工作，但尚未实测。ROM 本身没有原生手电筒面板时，模块无法为它新增面板。
+
 - Android 13 或更新版本，以及提供 **现代 Xposed API 102** 和远程配置的 [LSPosed](https://github.com/LSPosed/LSPosed) 框架。开发依据见 [官方模块指南](https://github.com/LSPosed/LSPosed/wiki/Develop-Xposed-Modules-Using-Modern-Xposed-API) 和 [libxposed API 102 源码](https://github.com/libxposed/api/tree/102.0.0)。
-- 系统界面组件（`miui.systemui.plugin`）需要提供原生手电筒面板。适配依据是下表的两份 APK，实际效果仍需真机确认。
+- 小米系统界面组件（`miui.systemui.plugin`）需提供兼容的原生手电筒面板。模块按 `17.0.2.50.1` 和 `18.3.2.40.1` 两版适配；其他版本能否使用，取决于面板和手电筒控制代码是否兼容。
 - Camera2 必须能够正常开关手电筒。接收开关命令的进程（通常是 `com.android.systemui`）还必须能写入亮度节点。设备已 Root、已安装 LSPosed，并不意味着这个进程能写节点。
 
 ## 安装与配置
@@ -41,10 +43,6 @@
 
 原生滑块有 `100` 个逻辑档位。面板和 `系统界面_17.03.260226.r.apk` 的控制中心磁贴都走 Camera2 开关。磁贴从 `mi_flashlight_strength` 恢复记忆亮度；名称相近的 `miui_flashlight_strength` 是面板广播里的整数档位。磁贴以外的 Camera2 请求仍使用调用方指定的亮度。滑到零关灯、面板和磁贴的「超级手电筒」重置都不会覆盖记忆值。
 
-`marble` 的 [QTI LED 驱动](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/marble-s-oss/drivers/leds/leds-qti-flash.c) 会在关灯时清除通道配置。开灯瞬间，驱动只接通已配置的通道；等开关动作结束才写亮度，可能只改变电流设定，灯仍然不亮。识别到 QTI 手电筒通道且可恢复原设置时，模块先写目标电流，再由 Camera2 开灯。开灯成功后重写所选亮度，避免被 HAL 的默认值覆盖。其他节点仍只在 Camera2 成功后写入。节点不可写时，面板及支持原生调光的磁贴仍可使用 Camera2 调光。
-
-收到 Camera2 的开灯确认后，模块会再应用一次最新滑块值。关灯只走 Camera2，同时取消待写亮度。Camera2 拒绝开灯时，模块会回滚预设电流；只有通道原本为零、且仍未绑定触发器时，才通过 `brightness` 恢复零值，避免解绑相机的 LED 触发器。从 `1.0.0` 升级后重启一次，可以重新初始化旧版可能解绑的触发器。
-
 模块 APK 不包含小米 APK、社区脚本或反编译 JAR。
 
 ## 构建
@@ -55,9 +53,11 @@
 ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-可安装的调试版 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。运行 `./gradlew :app:assembleRelease` 可构建未签名的正式版：R8 会压缩、优化代码并移除未使用的资源。Windows 可使用 `gradlew.bat`。
+可安装的调试版 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。Windows 可使用 `gradlew.bat`。
 
-GitHub Actions 的 **Build APK** 工作流会测试并构建拉取请求。推送到 `main` 或在 `main` 上手动运行后，可下载 **HyperOSTorch-release** 产物，内含已签名 APK 和 `SHA256SUMS`。签名在独立的运行器上进行，使用仓库 Actions Secrets 中的 `ANDROID_KEYSTORE_BASE64`（Base64 编码的 PKCS#12 密钥库，别名为 `hyperostorch`）和 `ANDROID_KEYSTORE_PASSWORD`；证书校验通过后才上传 APK。
+推送到 `main` 或在 `main` 上手动运行 **Build APK** 工作流时，Gradle 会直接生成经 R8 优化、裁剪未用资源的正式签名 APK。校验证书和 LSPosed 模块元数据后，工作流只上传 **HyperOSTorch-release** 一个产物，内含已签名 APK 和 `SHA256SUMS`。拉取请求只运行单元测试、Lint 和 R8 检查，不签名或上传 APK。
+
+签名步骤使用仓库 Actions Secrets 中的 `ANDROID_KEYSTORE_BASE64`（Base64 编码的 PKCS#12 密钥库，别名 `hyperostorch`）和 `ANDROID_KEYSTORE_PASSWORD`。
 
 正式版与调试版证书不同。首次切换到 Actions 构建的 APK 时需先卸载调试版；之后使用同一正式密钥签名的版本可直接覆盖安装。
 
