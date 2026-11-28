@@ -45,15 +45,17 @@ jobs:
           unset KEYSTORE_BASE64
           HYPEROSTORCH_KEYSTORE="$keystore" ./gradlew --no-daemon --no-configuration-cache --console=plain \
             :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
-      - name: Verify signed APK and LSPosed metadata
+      - name: Verify signed APK, license and LSPosed metadata
         id: verify
         if: steps.release.outcome == 'success'
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
+          test "$("$tools/aapt2" dump packagename "$apk")" = 'io.github.aetherpx.hypertorch'
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/apksigner" verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 6969d0655666986765d11055f064775126935f2ec23baa12adbed77a0dc7a0bb'
+          unzip -p "$apk" assets/LICENSE | cmp - LICENSE
           for file in java_init.list module.prop scope.list; do
             unzip -p "$apk" "META-INF/xposed/$file" | cmp - "app/src/main/resources/META-INF/xposed/$file"
           done

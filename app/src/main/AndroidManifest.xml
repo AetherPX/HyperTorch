@@ -26,7 +26,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Keep the launcher component name used by existing installations and shortcuts. -->
+        <!-- Hiding this launcher alias leaves the LSPosed settings entry available. -->
         <activity-alias
             android:name=".SettingsActivity"
             android:enabled="true"

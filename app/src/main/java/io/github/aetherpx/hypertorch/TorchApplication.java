@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch;
+package io.github.aetherpx.hypertorch;
 
 import android.app.Application;
 import android.os.Handler;

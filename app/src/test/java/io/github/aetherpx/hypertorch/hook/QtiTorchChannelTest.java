@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch.hook;
+package io.github.aetherpx.hypertorch.hook;
 
 import org.junit.Before;
 import org.junit.Rule;

@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch.hook;
+package io.github.aetherpx.hypertorch.hook;
 
 import android.content.Context;
 import android.content.Intent;
@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
-import io.github.aetherpx.hyperostorch.TorchSettings;
+import io.github.aetherpx.hypertorch.TorchSettings;
 import io.github.libxposed.api.XposedInterface.Chain;
 import io.github.libxposed.api.XposedInterface.HookHandle;
 import io.github.libxposed.api.error.HookFailedError;

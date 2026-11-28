@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch;
+package io.github.aetherpx.hypertorch;
 
 import org.junit.Test;
 

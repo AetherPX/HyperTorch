@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch.hook;
+package io.github.aetherpx.hypertorch.hook;
 
 import android.app.Application;
 import android.content.Context;
@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import dalvik.system.DelegateLastClassLoader;
 import dalvik.system.PathClassLoader;
-import io.github.aetherpx.hyperostorch.TorchSettings;
+import io.github.aetherpx.hypertorch.TorchSettings;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.error.HookFailedError;
 

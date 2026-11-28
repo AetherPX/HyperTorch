@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch.hook;
+package io.github.aetherpx.hypertorch.hook;
 
 import android.os.SystemClock;
 import android.system.ErrnoException;
@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.github.aetherpx.hyperostorch.TorchSettings;
+import io.github.aetherpx.hypertorch.TorchSettings;
 
 final class TorchNode {
     private final TorchModule module;

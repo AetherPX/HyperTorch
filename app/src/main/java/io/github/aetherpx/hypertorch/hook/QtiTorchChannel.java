@@ -1,4 +1,4 @@
-package io.github.aetherpx.hyperostorch.hook;
+package io.github.aetherpx.hypertorch.hook;
 
 import java.io.BufferedReader;
 import java.io.IOException;

@@ -2,13 +2,27 @@ plugins {
     id("com.android.application")
 }
 
+abstract class CopyLicenseAsset : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val licenseFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assetsDirectory: DirectoryProperty
+
+    @TaskAction
+    fun copyLicense() {
+        licenseFile.get().asFile.copyTo(assetsDirectory.file("LICENSE").get().asFile, overwrite = true)
+    }
+}
+
 android {
-    namespace = "io.github.aetherpx.hyperostorch"
+    namespace = "io.github.aetherpx.hypertorch"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "io.github.aetherpx.hyperostorch"
+        applicationId = "io.github.aetherpx.hypertorch"
         minSdk = 33
         targetSdk = 36
         versionCode = 4
@@ -39,6 +53,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+androidComponents.onVariants { variant ->
+    val copyLicense = tasks.register<CopyLicenseAsset>("copy${variant.name.replaceFirstChar(Char::uppercaseChar)}License") {
+        licenseFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(copyLicense, CopyLicenseAsset::assetsDirectory)
 }
 
 dependencies {

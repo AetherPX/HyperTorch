@@ -1,6 +1,6 @@
 # LSPosed loads this class by name from META-INF/xposed/java_init.list and invokes
 # its API 102 lifecycle callbacks from outside the module's DEX.
--keep,allowoptimization public class io.github.aetherpx.hyperostorch.hook.TorchModule {
+-keep,allowoptimization public class io.github.aetherpx.hypertorch.hook.TorchModule {
     public <init>();
     public void onPackageReady(io.github.libxposed.api.XposedModuleInterface$PackageReadyParam);
     public boolean onHotReloading(io.github.libxposed.api.XposedModuleInterface$HotReloadingParam);
