@@ -23,7 +23,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
       - name: Test, lint and build with R8
         run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
       - name: Check packaged LSPosed metadata
@@ -53,7 +54,8 @@ jobs:
           name: unsigned-apk
           path: unsigned
       - name: Install signing tools
-        run: sdkmanager 'build-tools;36.0.0'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
       - name: Sign and verify the APK
         shell: bash
         env:
