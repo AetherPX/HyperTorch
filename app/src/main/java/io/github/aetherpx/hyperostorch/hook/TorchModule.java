@@ -32,7 +32,8 @@ public final class TorchModule extends XposedModule {
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String PLUGIN = "miui.systemui.plugin";
     private static final String CAMERA_ID = "miui_flashlight_camera_id";
-    private static final String STRENGTH = "miui_flashlight_strength";
+    private static final String EXTRA_STRENGTH = "miui_flashlight_strength";
+    private static final String SAVED_STRENGTH = "mi_flashlight_strength";
     private static final String USE_STRENGTH_API = "miui_flashlight_is_can_use_strength_level";
     private static final String MIUI_CONTROLLER =
             "com.android.systemui.controlcenter.policy.MiuiFlashlightControllerImpl";
@@ -75,7 +76,7 @@ public final class TorchModule extends XposedModule {
         state.put("targetLoader", targetLoader);
         state.put("host", host);
         state.put("torchCaller", torchCaller);
-        state.put("activeNode", node.activeState());
+        node.saveReloadState(state);
         plugin.saveReloadState(state);
         param.setSavedInstanceState(state);
         return true;
@@ -92,7 +93,7 @@ public final class TorchModule extends XposedModule {
         targetLoader = (ClassLoader) state.get("targetLoader");
         host = (AtomicReference<Map.Entry<Context, String>>) state.get("host");
         torchCaller = (ThreadLocal<String>) state.get("torchCaller");
-        node.restoreActiveState((AtomicReference<Map.Entry<String, String>>) state.get("activeNode"));
+        node.restoreReloadState(state);
         plugin.restoreReloadState(state);
 
         synchronized (previousHooks) {
@@ -112,9 +113,15 @@ public final class TorchModule extends XposedModule {
     }
 
     HookHandle installHook(Executable target, Hooker hooker) {
+        return installHook(target, ExceptionMode.DEFAULT, hooker);
+    }
+
+    private HookHandle installHook(Executable target, ExceptionMode mode, Hooker hooker) {
         synchronized (previousHooks) {
             HookHandle previous = previousHooks.get(target);
-            if (previous != null) {
+            // replaceHook retains the old exception mode. For the redirected strength call,
+            // replacing by the same API 102 id also sets the mode when upgrading from 1.1.0.
+            if (previous != null && mode == ExceptionMode.DEFAULT) {
                 try {
                     HookHandle replacement = previous.replaceHook(hooker);
                     previousHooks.remove(target);
@@ -123,17 +130,22 @@ public final class TorchModule extends XposedModule {
                     log(Log.WARN, TAG, "Cannot replace hook for " + target, error);
                 }
             }
-            return hook(target).setId("hyperos-torch").intercept(hooker);
+            HookHandle handle = hook(target).setId("hyperos-torch").setExceptionMode(mode).intercept(hooker);
+            previousHooks.remove(target);
+            return handle;
         }
     }
 
     private void installHooks() {
         if (SYSTEM_UI.equals(targetApp.packageName)) {
             watchSystemUiApplication();
-            installCameraHook("setTorchMode", boolean.class,
+            watchTorchStatus(targetLoader, MIUI_CONTROLLER + "$9");
+            installCameraHook("setTorchMode", boolean.class, ExceptionMode.DEFAULT,
                     chain -> interceptHostTorch(chain, (boolean) chain.getArg(1), false));
             if (watchTileToggle(targetLoader)) {
-                installCameraHook("turnOnTorchWithStrengthLevel", int.class,
+                // A failure from the replacement binary Camera2 call must reach the tile. In
+                // protective mode an exception before proceed() would run the original request.
+                installCameraHook("turnOnTorchWithStrengthLevel", int.class, ExceptionMode.PASSTHROUGH,
                         chain -> interceptHostTorch(chain, true, true));
             }
             if (!watchPluginContext(targetLoader)) {
@@ -144,7 +156,32 @@ public final class TorchModule extends XposedModule {
         plugin.installKnownLoaders(targetLoader);
     }
 
-    private void installCameraHook(String name, Class<?> valueType, Hooker interceptor) {
+    void watchPanelTorchStatus(ClassLoader loader) {
+        // In the newer SystemUI host the controller callback is present even with the panel closed.
+        if (!SYSTEM_UI.equals(targetApp.packageName)) {
+            watchTorchStatus(loader, "miui.systemui.flashlight.MiFlashlightController$mTorchCallback$2$1");
+        }
+    }
+
+    private void watchTorchStatus(ClassLoader loader, String callbackName) {
+        try {
+            Class<?> callback = Class.forName(callbackName, false, loader);
+            Method changed = callback.getDeclaredMethod("onTorchModeChanged", String.class, boolean.class);
+            Method unavailable = callback.getDeclaredMethod("onTorchModeUnavailable", String.class);
+            installHook(changed, chain -> {
+                node.onCameraStatus((String) chain.getArg(0), (boolean) chain.getArg(1), false);
+                return chain.proceed();
+            });
+            installHook(unavailable, chain -> {
+                node.onCameraStatus((String) chain.getArg(0), false, true);
+                return chain.proceed();
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
+            log(Log.WARN, TAG, "Cannot observe torch status via " + callbackName, error);
+        }
+    }
+
+    private void installCameraHook(String name, Class<?> valueType, ExceptionMode mode, Hooker interceptor) {
         // Hook the dispatch below the public wrapper, which ART can inline into tile code.
         try {
             Class<?> global = Class.forName(CameraManager.class.getName() + "$CameraManagerGlobal",
@@ -165,7 +202,7 @@ public final class TorchModule extends XposedModule {
                 }
             }
             if (dispatch != null) {
-                installHook(dispatch, interceptor);
+                installHook(dispatch, mode, interceptor);
                 return;
             }
         } catch (ClassNotFoundException | LinkageError | SecurityException ignored) {
@@ -174,7 +211,7 @@ public final class TorchModule extends XposedModule {
             log(Log.WARN, TAG, "Cannot hook the camera dispatch for " + name, error);
         }
         try {
-            installHook(CameraManager.class.getMethod(name, String.class, valueType), interceptor);
+            installHook(CameraManager.class.getMethod(name, String.class, valueType), mode, interceptor);
             deoptimizeTileToggle(targetLoader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
             log(Log.WARN, TAG, "Cannot hook CameraManager." + name, error);
@@ -332,7 +369,7 @@ public final class TorchModule extends XposedModule {
     Object interceptReceiver(Chain chain) throws Throwable {
         Intent intent = (Intent) chain.getArg(1);
         String cameraId = intent.getStringExtra(CAMERA_ID);
-        int level = intent.getIntExtra(STRENGTH, -1);
+        int level = intent.getIntExtra(EXTRA_STRENGTH, -1);
         if (cameraId == null || level < 0 || level > TorchSettings.LOGICAL_MAX) {
             return chain.proceed();
         }
@@ -345,20 +382,25 @@ public final class TorchModule extends XposedModule {
             String previous = torchCaller.get();
             torchCaller.set(RECEIVER_CALL);
             try {
-                // The advertised 100 levels come from the slider. Let the receiver switch the
-                // torch on with Camera2 before applying a level to the LED driver.
-                boolean requestedNative = level > 0 && intent.getBooleanExtra(USE_STRENGTH_API, false);
-                Object result = requestedNative
-                        ? chain.proceed(new Object[] {
-                                context, new Intent(intent).putExtra(USE_STRENGTH_API, false)
-                        })
-                        : chain.proceed();
                 if (level == 0) {
+                    Object result = chain.proceed();
                     node.onTorchOff(cameraId);
-                } else if (!applyBrightness(cameraId, level) && requestedNative) {
+                    return result;
+                }
+                // The advertised 100 levels belong to the panel. The receiver must use the
+                // binary Camera2 switch even when the HAL advertises a strength API.
+                boolean requestedNative = intent.getBooleanExtra(USE_STRENGTH_API, false);
+                boolean applied = node.turnOn(cameraId, level, readSettings(), () -> {
+                    if (requestedNative) {
+                        chain.proceed(new Object[] {context, new Intent(intent).putExtra(USE_STRENGTH_API, false)});
+                    } else {
+                        chain.proceed();
+                    }
+                });
+                if (!applied && requestedNative) {
                     applyNativeStrength(camera, cameraId, level);
                 }
-                return result;
+                return null;
             } catch (CameraAccessException | IllegalArgumentException | SecurityException error) {
                 log(Log.WARN, TAG, "Flashlight receiver command failed for camera " + cameraId, error);
                 throw error;
@@ -380,37 +422,55 @@ public final class TorchModule extends XposedModule {
         String cameraId = (String) chain.getArg(0);
         Map.Entry<Context, String> systemUi = host.get();
         String caller = torchCaller.get();
-        if (cameraId == null || systemUi == null || RECEIVER_CALL.equals(caller)
-                || (nativeStrength && !TILE_CALL.equals(caller))) {
+        if (cameraId == null || systemUi == null || RECEIVER_CALL.equals(caller)) {
             return chain.proceed();
         }
 
         synchronized (node.activeState()) {
+            if (nativeStrength && !TILE_CALL.equals(caller)) {
+                Object result = chain.proceed();
+                node.onExplicitStrength(cameraId);
+                return result;
+            }
             Context context = systemUi.getKey();
-            Object result;
-            try {
-                result = chain.proceed();
-            } catch (CameraAccessException | IllegalArgumentException error) {
-                if (!nativeStrength || (error instanceof CameraAccessException cameraError
-                        && cameraError.getReason() != CameraAccessException.CAMERA_ERROR)) {
-                    throw error;
-                }
-                CameraManager camera = context.getSystemService(CameraManager.class);
-                if (camera == null) {
-                    throw error;
-                }
-                log(Log.WARN, TAG, "SystemUI torch strength request failed; trying on/off", error);
-                camera.setTorchMode(cameraId, true);
-                // The binary camera hook restores brightness after this succeeds.
+            if (!enabled) {
+                Object result = chain.proceed();
+                node.onTorchOff(cameraId);
+                return result;
+            }
+            if (!isPrimaryCamera(context, cameraId)) {
+                return chain.proceed();
+            }
+            if (!nativeStrength) {
+                float saved = Settings.Global.getFloat(context.getContentResolver(), SAVED_STRENGTH, 1f);
+                int level = TorchSettings.rememberedLevel(saved);
+                node.turnOn(cameraId, level, readSettings(), chain::proceed);
                 return null;
             }
-            if (!enabled) {
-                node.onTorchOff(cameraId);
-            } else if (isPrimaryCamera(context, cameraId)) {
-                float saved = Settings.Global.getFloat(context.getContentResolver(), STRENGTH, 1f);
-                applyBrightness(cameraId, TorchSettings.rememberedLevel(saved));
+
+            // The tile already converted mi_flashlight_strength to this level. Open the same
+            // binary gate as the panel, then let the node apply the configured range.
+            int level = (int) chain.getArg(1);
+            CameraManager camera = context.getSystemService(CameraManager.class);
+            if (camera == null || level < 1 || level > TorchSettings.LOGICAL_MAX) {
+                return chain.proceed();
             }
-            return result;
+            torchCaller.set(RECEIVER_CALL);
+            try {
+                if (!node.turnOn(cameraId, level, readSettings(), () -> camera.setTorchMode(cameraId, true))) {
+                    applyNativeStrength(camera, cameraId, level);
+                }
+            } catch (CameraAccessException | IllegalArgumentException error) {
+                if (error instanceof CameraAccessException cameraError
+                        && cameraError.getReason() != CameraAccessException.CAMERA_ERROR) {
+                    throw error;
+                }
+                log(Log.WARN, TAG, "SystemUI torch switch failed; trying the tile's native strength request", error);
+                return chain.proceed();
+            } finally {
+                restoreTorchCaller(caller);
+            }
+            return null;
         }
     }
 
@@ -426,15 +486,15 @@ public final class TorchModule extends XposedModule {
         }
     }
 
-    private boolean applyBrightness(String cameraId, int level) {
+    private TorchSettings readSettings() {
         try {
             if (preferences == null) {
                 preferences = getRemotePreferences(TorchSettings.GROUP);
             }
-            return node.apply(cameraId, level, TorchSettings.read(preferences));
+            return TorchSettings.read(preferences);
         } catch (RuntimeException error) {
-            log(Log.WARN, TAG, "Cannot read torch settings or apply brightness", error);
-            return false;
+            log(Log.WARN, TAG, "Cannot read torch settings", error);
+            return null;
         }
     }
 

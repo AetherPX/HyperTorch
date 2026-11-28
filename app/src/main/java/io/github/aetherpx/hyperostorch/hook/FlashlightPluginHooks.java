@@ -169,6 +169,7 @@ final class FlashlightPluginHooks {
                 return result;
             }));
             installed.add(manager);
+            module.watchPanelTorchStatus(loader);
             module.log(Log.INFO, TorchModule.TAG, "Installed flashlight panel hooks");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
             for (HookHandle handle : handles) {

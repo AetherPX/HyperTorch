@@ -6,7 +6,7 @@ An LSPosed module for the Xiaomi HyperOS flashlight panel. It exposes the built-
 
 ## Compatibility
 
-- Android 13 or later, with [Vector 2.2+](https://github.com/JingMatrix/Vector/releases) or another LSPosed build that supports **modern Xposed API 102** and remote preferences.
+- Android 13 or later and an [LSPosed](https://github.com/LSPosed/LSPosed) framework that provides **modern Xposed API 102** and remote preferences. See the [official module guide](https://github.com/LSPosed/LSPosed/wiki/Develop-Xposed-Modules-Using-Modern-Xposed-API) and the [libxposed API 102 sources](https://github.com/libxposed/api/tree/102.0.0).
 - The Xiaomi **System UI Plug-in** (`miui.systemui.plugin`) must provide the native flashlight panel. The hooks are based on the supplied APKs below; the actual behavior still needs checking on a device.
 - The device needs working Camera2 torch on/off and a brightness node writable by the process receiving the torch command, usually `com.android.systemui`. Root and LSPosed alone do not grant that process access to the node.
 
@@ -39,9 +39,11 @@ Both versions store the normalized slider value in `Settings.Global` under `mi_f
 
 The native panel runs in `miui.systemui.plugin:flashlight`. In `18.3.2.40.1`, it sends camera commands to `com.android.systemui`, where `LocalMiuiQSTilePlugin` registers the new receiver. This is why the module scopes both packages and also locates the plug-in class loader inside SystemUI.
 
-The module gives the native slider `100` logical levels. The receiver switches the torch on with `setTorchMode()` and writes the scaled slider level to sysfs after Camera2 succeeds. If the node write fails and the HAL actually supports 100 levels, the receiver can still use Camera2 brightness control. The Control Center tile in `系统界面_17.03.260226.r.apk` restores the saved brightness through either Camera2 path. If the HAL rejects the tile's strength request, the module retries with `setTorchMode()`. The panel's drag-to-off reset to `100%` and the Super Flash resets to `50%` in the newer panel and SystemUI tile no longer overwrite the saved level.
+The native slider has `100` logical levels. The panel and the Control Center tile in `系统界面_17.03.260226.r.apk` use the Camera2 on/off switch. The tile restores `mi_flashlight_strength`; `miui_flashlight_strength` is the separate integer extra in panel commands. Explicit Camera2 strength requests outside the tile retain their original level. Dragging to zero and the panel and tile's Super Flash resets do not overwrite the saved level.
 
-Camera2 handles turning the torch off. Writing `0` to a Linux LED `brightness` node can detach the camera driver's LED trigger and cause the next turn-on to fail. The module writes only positive levels. Reboot once after replacing `1.0.0` to reinitialize any trigger that it detached.
+On `marble`, the [QTI LED driver](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/marble-s-oss/drivers/leds/leds-qti-flash.c) clears its channel configuration on OFF. Its switch only enables channels already configured at ON; a later brightness write alone cannot open that switch. For a verified QTI torch channel the module stages the current before Camera2 ON when it can restore the prior setting, then reapplies the slider level after ON in case the HAL set its own default. Other nodes are written only after Camera2 succeeds. The panel and strength-capable tile can still use native dimming when the brightness file is inaccessible.
+
+When Camera2 confirms a requested ON, the module reapplies the latest slider value once. OFF goes through Camera2 alone and cancels the pending write. If Camera2 rejects ON, the module rolls back its staged current. It only restores a zero through `brightness` if the channel was idle and still has no LED trigger; writing zero to a bound channel would detach its trigger. Reboot once after replacing `1.0.0` to reinitialize any trigger that version detached.
 
 The module APK does not contain the Xiaomi APKs, the community script, or the disassembly JARs.
 
@@ -59,7 +61,7 @@ The installable debug APK is `app/build/outputs/apk/debug/app-debug.apk`. On Win
 
 - If the settings screen is waiting for the framework, check that the module is enabled and the framework reports API 102 or later, then reopen the screen.
 - If the slider is missing, check both scope entries and look for `Installed flashlight panel hooks` and `Installed flashlight hooks via …` under `HyperOSTorch` in the LSPosed logs. The ROM needs an entry point to the native flashlight panel.
-- If the torch won't turn on, check for `Flashlight receiver command failed` or `SystemUI torch strength request failed` under `HyperOSTorch`.
+- If only the first turn-on works, look at one complete cycle under `HyperOSTorch`: `Applied brightness … (QTI current set before Camera2 ON)`, `Camera2 OFF`, then another `Applied brightness …`. An ON without the QTI suffix used only the post-ON write. `Cannot stage QTI torch current` gives the reason when the channel is recognized but could not be prepared. The ROM also logs Camera2 errors under `MiFlash_OperationReceiver` or `FlashlightController`.
 - If the slider moves but the light stays at a fixed brightness, check for `Cannot write brightness node` in the same logs. `ENOENT` usually means the path is wrong; `EACCES` or `EPERM` means the target process cannot write the node. The module uses the process's existing permissions.
 - To revert to stock behavior, disable the module and restart the phone.
 
