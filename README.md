@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-HyperTorch uses LSPosed to set the maximum level in Xiaomi's native HyperOS flashlight panel to `100`, making the panel show its built-in brightness slider,allowing unsupported older devices to adjust flashlight brightness through the control center. Android's Camera2 API still switches the torch on and off. Even when Camera2 offers no brightness control, the module can adjust the light through the LED driver.
+HyperTorch uses LSPosed to set the maximum level in Xiaomi's native HyperOS flashlight panel to `100`, making the panel show its built-in brightness slider, allowing unsupported older devices to adjust flashlight brightness through the control center. Android's Camera2 API still switches the torch on and off. Even when Camera2 offers no brightness control, the module can adjust the light through the LED driver.
 
 For slider levels `1–100`, the module rounds `level × configured maximum / 100` down to an integer and uses the configured minimum if the result is lower. The process handling the torch command writes this value to the LED driver's brightness node. At `0`, Camera2 turns the torch off.
 
