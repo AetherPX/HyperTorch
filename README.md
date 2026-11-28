@@ -16,8 +16,6 @@ The module does not restrict device models. Older Xiaomi phones that meet these 
 
 ## Install and configure
 
-HyperTorch's package name is `io.github.aetherpx.hypertorch`. Android installs it separately from the old `io.github.aetherpx.hyperostorch` package. If you used the old module, note your brightness range and node, disable it in LSPosed, then follow the steps below for the new module. The old module's scope and settings do not carry over.
-
 1. Install the module APK. Enable it in LSPosed and select **System UI** (`com.android.systemui`) and **System UI Plug-in** (`miui.systemui.plugin`) as its scope.
 2. Restart the phone after first enabling the module or upgrading from module version `1.0.0`. Open **HyperTorch** and save the brightness range and node supported by your device's driver.
 3. Open the native flashlight panel from Control Center and move the slider to adjust the brightness.
@@ -44,7 +42,7 @@ Install JDK 21, Android SDK Platform 37.0 (`platforms;android-37.0`) and Build T
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `gradlew.bat`.
 
-On pushes to `main` and manual [Build APK](https://github.com/AetherPX/HyperOSTorch/actions/workflows/build.yml) runs on `main`, Gradle produces a signed release APK with R8 optimization and resource shrinking. After verifying the certificate and LSPosed metadata, the workflow uploads one artifact: **HyperTorch-release**, containing `HyperTorch-release.apk` and `SHA256SUMS`. Pull requests run unit tests, lint and R8 checks only.
+On pushes to `main` and manual [Build APK](https://github.com/AetherPX/HyperTorch/actions/workflows/build.yml) runs on `main`, Gradle produces a signed release APK with R8 optimization and resource shrinking. After verifying the certificate and LSPosed metadata, the workflow uploads one artifact: **HyperTorch-release**, containing `HyperTorch-release.apk` and `SHA256SUMS`. Pull requests run unit tests, lint and R8 checks only.
 
 Signing uses the repository Actions secrets `ANDROID_KEYSTORE_BASE64` (a base64-encoded PKCS#12 keystore) and `ANDROID_KEYSTORE_PASSWORD`. The key alias is set in the [Gradle signing configuration](app/build.gradle.kts). For the same package name, uninstall the debug build before switching to the release APK because their certificates differ. Later builds with the same package name and release signature can update it in place.
 
