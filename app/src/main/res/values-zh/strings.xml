@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">澎湃手电筒</string>
     <string name="module_description">启用澎湃 OS 手电筒亮度滑块，下次开灯时恢复上次亮度。</string>
     <string name="intro">在系统手电筒界面调节亮度。关灯后再次开启时，会恢复上次使用的亮度。</string>
     <string name="framework_title">LSPosed 连接</string>

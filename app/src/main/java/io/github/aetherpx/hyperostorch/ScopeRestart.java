@@ -22,7 +22,7 @@ import io.github.libxposed.service.XposedService;
 final class ScopeRestart {
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String PLUGIN = "miui.systemui.plugin";
-    private static final String TAG = "HyperOSTorch";
+    private static final String TAG = "HyperTorch";
     private static final int AUTH_SECONDS = 60;
 
     record Result(int message, Map<String, Integer> targets) {

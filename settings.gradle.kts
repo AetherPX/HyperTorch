@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HyperOSTorch"
+rootProject.name = "HyperTorch"
 include(":app")

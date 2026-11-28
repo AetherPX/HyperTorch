@@ -1,8 +1,8 @@
-# HyperOS Torch
+# HyperTorch
 
 English · [简体中文](README.zh-CN.md)
 
-HyperOS Torch uses LSPosed to set the maximum level in Xiaomi's native HyperOS flashlight panel to `100`, making the panel show its built-in brightness slider. Android's Camera2 API still switches the torch on and off. Even when Camera2 offers no brightness control, the module can adjust the light through the LED driver.
+HyperTorch uses LSPosed to set the maximum level in Xiaomi's native HyperOS flashlight panel to `100`, making the panel show its built-in brightness slider. Android's Camera2 API still switches the torch on and off. Even when Camera2 offers no brightness control, the module can adjust the light through the LED driver.
 
 For slider levels `1–100`, the module rounds `level × configured maximum / 100` down to an integer and uses the configured minimum if the result is lower. The process handling the torch command writes this value to the LED driver's brightness node. At `0`, Camera2 turns the torch off.
 
@@ -17,7 +17,7 @@ The module does not restrict device models. Older Xiaomi phones that meet these 
 ## Install and configure
 
 1. Install the module APK. Enable it in LSPosed and select **System UI** (`com.android.systemui`) and **System UI Plug-in** (`miui.systemui.plugin`) as its scope.
-2. Restart the phone after first enabling the module or upgrading from module version `1.0.0`. Open **HyperOS Torch** and save the brightness range and node supported by your device's driver.
+2. Restart the phone after first enabling the module or upgrading from module version `1.0.0`. Open **HyperTorch** and save the brightness range and node supported by your device's driver.
 3. Open the native flashlight panel from Control Center and move the slider to adjust the brightness.
 
 | Setting | Default |
@@ -30,7 +30,7 @@ Use positive integers with `minimum ≤ maximum` and an absolute node path under
 
 ## API 102 hot reload
 
-When System UI or a running plug-in process has already loaded module version `1.1.0` or later, installing a newer APK with the same signature can trigger an LSPosed hot reload. The module replaces its hooks in the running process and keeps the active brightness node. Look for `Hot reload completed in …` under `HyperOSTorch` in the LSPosed log. Module version `1.0.0` cannot accept a reload, so upgrading from it needs one reboot. Saved settings take effect through remote preferences without reinstalling the APK.
+When System UI or a running plug-in process has already loaded module version `1.1.0` or later, installing a newer APK with the same signature can trigger an LSPosed hot reload. The module replaces its hooks in the running process and keeps the active brightness node. Look for `Hot reload completed in …` under `HyperTorch` in the LSPosed log. Module version `1.0.0` cannot accept a reload, so upgrading from it needs one reboot. Saved settings take effect through remote preferences without reinstalling the APK.
 
 ## Build
 
@@ -42,8 +42,8 @@ Install JDK 21, Android SDK Platform 37.0 (`platforms;android-37.0`) and Build T
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `gradlew.bat`.
 
-On pushes to `main` and manual [Build APK](https://github.com/AetherPX/HyperOSTorch/actions/workflows/build.yml) runs on `main`, Gradle produces a signed release APK with R8 optimization and resource shrinking. After verifying the certificate and LSPosed metadata, the workflow uploads one artifact: **HyperOSTorch-release**, containing the signed APK and `SHA256SUMS`. Pull requests run unit tests, lint and R8 checks only.
+On pushes to `main` and manual [Build APK](https://github.com/AetherPX/HyperOSTorch/actions/workflows/build.yml) runs on `main`, Gradle produces a signed release APK with R8 optimization and resource shrinking. After verifying the certificate and LSPosed metadata, the workflow uploads one artifact: **HyperTorch-release**, containing `HyperTorch-release.apk` and `SHA256SUMS`. Pull requests run unit tests, lint and R8 checks only.
 
-Signing uses the repository Actions secrets `ANDROID_KEYSTORE_BASE64` (a base64-encoded PKCS#12 keystore, alias `hyperostorch`) and `ANDROID_KEYSTORE_PASSWORD`. The release certificate differs from the debug certificate. Uninstall the debug build once when switching to the release APK; later releases signed with the same key can update it in place.
+Signing uses the repository Actions secrets `ANDROID_KEYSTORE_BASE64` (a base64-encoded PKCS#12 keystore) and `ANDROID_KEYSTORE_PASSWORD`. The key alias is set in the [Gradle signing configuration](app/build.gradle.kts). The release certificate differs from the debug certificate. Uninstall the debug build once when switching to the release APK; later releases signed with the same key can update it in place.
 
 _Thanks to KameYuki and 相见即是缘 for the dimming approach._

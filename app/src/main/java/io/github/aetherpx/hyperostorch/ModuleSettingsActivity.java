@@ -19,7 +19,7 @@ import io.github.libxposed.service.XposedService;
 
 public final class ModuleSettingsActivity extends Activity {
     private static final String FORM_LOADED = "form_loaded";
-    private static final String TAG = "HyperOSTorch";
+    private static final String TAG = "HyperTorch";
 
     private final Runnable serviceObserver = this::onServiceChanged;
     private final Runnable restartObserver = this::showRestartStatus;

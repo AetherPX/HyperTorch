@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">HyperOS Torch</string>
+    <string name="app_name" translatable="false">HyperTorch</string>
     <string name="module_description">Enable the HyperOS flashlight slider and restore its last brightness.</string>
     <string name="intro">Use the system flashlight slider to adjust brightness. The last level is restored when you turn the light back on.</string>
     <string name="framework_title">LSPosed connection</string>

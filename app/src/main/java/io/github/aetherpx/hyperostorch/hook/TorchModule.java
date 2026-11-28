@@ -28,7 +28,7 @@ import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.error.HookFailedError;
 
 public final class TorchModule extends XposedModule {
-    static final String TAG = "HyperOSTorch";
+    static final String TAG = "HyperTorch";
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String PLUGIN = "miui.systemui.plugin";
     private static final String CAMERA_ID = "miui_flashlight_camera_id";
