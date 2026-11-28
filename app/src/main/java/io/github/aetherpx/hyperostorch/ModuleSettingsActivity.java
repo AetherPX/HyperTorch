@@ -1,7 +1,9 @@
 package io.github.aetherpx.hyperostorch;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -9,16 +11,23 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import io.github.libxposed.service.XposedService;
 
-public final class SettingsActivity extends Activity {
+public final class ModuleSettingsActivity extends Activity {
     private static final String FORM_LOADED = "form_loaded";
     private static final String TAG = "HyperOSTorch";
 
     private final Runnable serviceObserver = this::onServiceChanged;
+    private final Runnable restartObserver = this::showRestartStatus;
     private SharedPreferences preferences;
+    private ComponentName launcher;
+    private Switch hideIcon;
+    private Button restart;
+    private TextView restartStatus;
     private EditText minimum;
     private EditText maximum;
     private EditText node;
@@ -53,6 +62,12 @@ public final class SettingsActivity extends Activity {
         defaults = findViewById(R.id.defaults);
         status = findViewById(R.id.framework_status);
         feedback = findViewById(R.id.feedback);
+        launcher = ComponentName.createRelative(this, ".SettingsActivity");
+        hideIcon = findViewById(R.id.hide_icon);
+        hideIcon.setOnClickListener(view -> setIconHidden(hideIcon.isChecked()));
+        restart = findViewById(R.id.restart_scope);
+        restartStatus = findViewById(R.id.restart_status);
+        restart.setOnClickListener(view -> app().restartScope());
         formLoaded = state != null && state.getBoolean(FORM_LOADED);
         if (!formLoaded) {
             showSettings(TorchSettings.DEFAULTS);
@@ -69,11 +84,19 @@ public final class SettingsActivity extends Activity {
     protected void onStart() {
         super.onStart();
         app().addServiceObserver(serviceObserver);
+        app().addRestartObserver(restartObserver);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshIconSwitch();
     }
 
     @Override
     protected void onStop() {
         app().removeServiceObserver(serviceObserver);
+        app().removeRestartObserver(restartObserver);
         connection++;
         super.onStop();
     }
@@ -90,6 +113,7 @@ public final class SettingsActivity extends Activity {
 
     private void onServiceChanged() {
         XposedService service = app().service();
+        showRestartStatus();
         int attempt = ++connection;
         preferences = null;
         if (saving) {
@@ -209,6 +233,30 @@ public final class SettingsActivity extends Activity {
     private void showFieldError(EditText field, int message) {
         field.setError(getString(message));
         field.requestFocus();
+    }
+
+    private void refreshIconSwitch() {
+        int state = getPackageManager().getComponentEnabledSetting(launcher);
+        hideIcon.setChecked(state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                && state != PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+    }
+
+    private void setIconHidden(boolean hidden) {
+        try {
+            getPackageManager().setComponentEnabledSetting(launcher,
+                    hidden ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                    PackageManager.DONT_KILL_APP);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Cannot change launcher alias", error);
+            Toast.makeText(this, R.string.icon_change_failed, Toast.LENGTH_SHORT).show();
+        }
+        refreshIconSwitch();
+    }
+
+    private void showRestartStatus() {
+        restart.setEnabled(app().service() != null && !app().restarting());
+        restartStatus.setText(app().restartResult().describe(this));
     }
 
     private void updateActions() {

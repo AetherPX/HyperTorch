@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.android.systemui" />
+        <package android:name="miui.systemui.plugin" />
+    </queries>
+
     <application
         android:name=".TorchApplication"
         android:allowBackup="false"
@@ -10,13 +15,27 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/TorchTheme">
         <activity
-            android:name=".SettingsActivity"
+            android:name=".ModuleSettingsActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+                <category android:name="android.intent.category.INFO" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Keep the launcher component name used by existing installations and shortcuts. -->
+        <activity-alias
+            android:name=".SettingsActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:targetActivity=".ModuleSettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

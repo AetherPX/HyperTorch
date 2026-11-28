@@ -24,4 +24,24 @@
     <string name="brightness_error">Enter a positive whole number.</string>
     <string name="range_error">Maximum must be greater than or equal to minimum.</string>
     <string name="path_error">Enter an absolute file path under /sys/ without . or .. segments.</string>
+    <string name="module_settings">Module settings</string>
+    <string name="hide_icon">Hide launcher icon</string>
+    <string name="hide_icon_help">You can always open these settings from the module’s scope screen in LSPosed and turn the icon back on.</string>
+    <string name="icon_change_failed">Could not change launcher icon visibility.</string>
+    <string name="restart_scope">Restart scoped apps</string>
+    <string name="restart_help">Requires root. Restarting System UI briefly hides the status bar and Control Center.</string>
+    <string name="restart_busy">Requesting root and restarting scoped apps…</string>
+    <string name="restart_scope_unavailable">Could not read the module scope from LSPosed.</string>
+    <string name="restart_empty">Neither System UI nor the System UI Plugin is selected in LSPosed.</string>
+    <string name="restart_no_root">No root access. Allow this module in your root manager, then try again.</string>
+    <string name="restart_timeout">The root request timed out. Check your root manager and the app status before retrying.</string>
+    <string name="restart_failed">Could not complete the restart.</string>
+    <string name="restart_system_ui">System UI</string>
+    <string name="restart_plugin">System UI Plugin</string>
+    <string name="restart_target_status">%1$s: %2$s</string>
+    <string name="restart_not_installed">Not installed for this user.</string>
+    <string name="restart_idle">Was not running.</string>
+    <string name="restart_confirmed">Restarted.</string>
+    <string name="restart_on_demand">Previous processes exited. The system starts the plugin on demand.</string>
+    <string name="restart_not_back">Previous processes exited, but the new System UI process has not appeared yet.</string>
 </resources>

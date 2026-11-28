@@ -24,4 +24,24 @@
     <string name="brightness_error">请输入正整数。</string>
     <string name="range_error">最大值不能小于最小值。</string>
     <string name="path_error">请输入 /sys/ 下的绝对文件路径，不能包含 . 或 .. 路径段。</string>
+    <string name="module_settings">模块设置</string>
+    <string name="hide_icon">隐藏桌面图标</string>
+    <string name="hide_icon_help">隐藏后，仍可从 LSPosed 的模块作用域页面打开设置，并在这里恢复图标。</string>
+    <string name="icon_change_failed">未能更改桌面图标的显示状态。</string>
+    <string name="restart_scope">重启作用域内应用</string>
+    <string name="restart_help">需要 Root 授权。重启系统界面时，状态栏和控制中心会短暂消失。</string>
+    <string name="restart_busy">正在请求 Root 权限并重启作用域内应用…</string>
+    <string name="restart_scope_unavailable">无法从 LSPosed 读取模块作用域。</string>
+    <string name="restart_empty">LSPosed 作用域中未勾选系统界面或系统界面组件。</string>
+    <string name="restart_no_root">未获得 Root 权限。请在 Root 管理器中允许本模块，再重试。</string>
+    <string name="restart_timeout">Root 操作超时。请先确认管理器的授权和应用状态，再重试。</string>
+    <string name="restart_failed">未能完成重启。</string>
+    <string name="restart_system_ui">系统界面</string>
+    <string name="restart_plugin">系统界面组件</string>
+    <string name="restart_target_status">%1$s：%2$s</string>
+    <string name="restart_not_installed">当前用户未安装。</string>
+    <string name="restart_idle">原本未运行。</string>
+    <string name="restart_confirmed">已重启。</string>
+    <string name="restart_on_demand">旧进程已退出，系统会在需要时启动组件。</string>
+    <string name="restart_not_back">旧进程已退出，尚未检测到新的系统界面进程。</string>
 </resources>
