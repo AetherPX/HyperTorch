@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.aetherpx.hypertorch"
         minSdk = 33
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
     }
 
     val releaseSigning = providers.environmentVariable("HYPEROSTORCH_KEYSTORE").orNull?.let { path ->
