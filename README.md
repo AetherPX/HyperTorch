@@ -13,7 +13,7 @@ An LSPosed module for the Xiaomi HyperOS flashlight panel. It exposes the built-
 ## Install and configure
 
 1. Install the module APK. Enable it in LSPosed and select **System UI** (`com.android.systemui`) and **System UI Plug-in** (`miui.systemui.plugin`) as its scope.
-2. Restart the phone so SystemUI and the plug-in load the module. Open **HyperOS Torch** to view or save settings.
+2. Restart the phone after first enabling the module or upgrading from `1.0.0`. Open **HyperOS Torch** to view or save settings.
 3. Open the system flashlight panel from Control Center and move the slider. Turn the flashlight off and back on from the panel or the Control Center tile to check that the level is restored.
 
 | Setting | Default from `系统界面组件修改.sh` |
@@ -22,7 +22,11 @@ An LSPosed module for the Xiaomi HyperOS flashlight panel. It exposes the built-
 | Maximum brightness | `130` |
 | Brightness node | `/sys/class/leds/led:torch_0/brightness` |
 
-Enter positive integers with `minimum ≤ maximum` and an absolute path under `/sys/`. Use a range supported by your device's driver. For a positive slider level, the module takes `floor(level × maximum / 100)` and raises it to the configured minimum if needed. `0` is reserved for off. The range is read on the next brightness operation; a new node is used after the next off/on cycle. The app follows the system language and can also be set to English or Simplified Chinese in Android's app language settings.
+Enter positive integers with `minimum ≤ maximum` and an absolute path under `/sys/`. Use a range supported by your device's driver. For a positive slider level, the module takes `floor(level × maximum / 100)` and raises it to the configured minimum if needed. The range is read on the next brightness operation; a new node is used after the next off/on cycle. The app follows the system language and can also be set to English or Simplified Chinese in Android's app language settings.
+
+## API 102 hot reload
+
+Installing a newer APK can automatically reload the module in SystemUI and any running plug-in process that has already loaded version `1.1.0` or later. The module replaces its hooks in place, including those in the already loaded plug-in, and keeps the active node and remembered brightness. Look for `Hot reload completed in …` under `HyperOSTorch` in the LSPosed log. Version `1.0.0` cannot accept a reload, so upgrading from it needs one reboot. Saving settings takes effect through remote preferences independently of APK updates.
 
 ## What changed between plug-in versions
 
@@ -35,7 +39,9 @@ Both versions store the normalized slider value in `Settings.Global` under `mi_f
 
 The native panel runs in `miui.systemui.plugin:flashlight`. In `18.3.2.40.1`, it sends camera commands to `com.android.systemui`, where `LocalMiuiQSTilePlugin` registers the new receiver. This is why the module scopes both packages and also locates the plug-in class loader inside SystemUI.
 
-The module sets the manager's logical maximum to `100` during initialization and after camera discovery, so the native slider passes its capability check. The plug-in's camera receiver uses its existing `CameraManager.setTorchMode()` branch. After the camera call succeeds, the module writes the slider's requested level to sysfs. When SystemUI turns on the primary rear torch directly through `setTorchMode()`, it instead scales the saved `mi_flashlight_strength` using the same integer percentage as the native panel. The module preserves that value when the panel resets it to `100%` on a drag-to-off or to `50%` on the newer Super Flash button. The system still handles switch state, low-battery events and thermal events.
+The module gives the native slider `100` logical levels. The receiver switches the torch on with `setTorchMode()` and writes the scaled slider level to sysfs after Camera2 succeeds. If the node write fails and the HAL actually supports 100 levels, the receiver can still use Camera2 brightness control. The Control Center tile in `系统界面_17.03.260226.r.apk` restores the saved brightness through either Camera2 path. If the HAL rejects the tile's strength request, the module retries with `setTorchMode()`. The panel's drag-to-off reset to `100%` and the Super Flash resets to `50%` in the newer panel and SystemUI tile no longer overwrite the saved level.
+
+Camera2 handles turning the torch off. Writing `0` to a Linux LED `brightness` node can detach the camera driver's LED trigger and cause the next turn-on to fail. The module writes only positive levels. Reboot once after replacing `1.0.0` to reinitialize any trigger that it detached.
 
 The module APK does not contain the Xiaomi APKs, the community script, or the disassembly JARs.
 
@@ -52,7 +58,8 @@ The installable debug APK is `app/build/outputs/apk/debug/app-debug.apk`. On Win
 ## Troubleshooting
 
 - If the settings screen is waiting for the framework, check that the module is enabled and the framework reports API 102 or later, then reopen the screen.
-- If the slider is missing, check both scope entries and look for `Installed flashlight hooks via …` under `HyperOSTorch` in the LSPosed logs. The ROM needs an entry point to the native flashlight panel.
+- If the slider is missing, check both scope entries and look for `Installed flashlight panel hooks` and `Installed flashlight hooks via …` under `HyperOSTorch` in the LSPosed logs. The ROM needs an entry point to the native flashlight panel.
+- If the torch won't turn on, check for `Flashlight receiver command failed` or `SystemUI torch strength request failed` under `HyperOSTorch`.
 - If the slider moves but the light stays at a fixed brightness, check for `Cannot write brightness node` in the same logs. `ENOENT` usually means the path is wrong; `EACCES` or `EPERM` means the target process cannot write the node. The module uses the process's existing permissions.
 - To revert to stock behavior, disable the module and restart the phone.
 

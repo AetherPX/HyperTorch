@@ -11,7 +11,10 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import io.github.aetherpx.hyperostorch.TorchSettings;
 import io.github.libxposed.api.XposedInterface.Chain;
@@ -24,32 +27,57 @@ final class FlashlightPluginHooks {
 
     private final TorchModule module;
     private final Set<Class<?>> installed = new HashSet<>();
-    private final ThreadLocal<Float> stockReset = new ThreadLocal<>();
+    private Set<ClassLoader> discoveredLoaders = new HashSet<>();
+    private AtomicReference<Consumer<ClassLoader>> installer = new AtomicReference<>();
+    private ThreadLocal<Float> stockReset = new ThreadLocal<>();
 
     FlashlightPluginHooks(TorchModule module) {
         this.module = module;
     }
 
-    void installIfPresent(ClassLoader loader) {
-        try {
-            install(Class.forName(MANAGER, false, loader));
-        } catch (ClassNotFoundException ignored) {
-            // The SystemUI app loader normally does not contain the plug-in classes.
-        } catch (LinkageError error) {
-            module.log(Log.WARN, TorchModule.TAG, "Cannot load flashlight plug-in classes", error);
+    void discover(ClassLoader loader) {
+        Consumer<ClassLoader> install;
+        synchronized (discoveredLoaders) {
+            discoveredLoaders.add(loader);
+            install = installer.get();
+        }
+        if (install != null) {
+            install.accept(loader);
         }
     }
 
-    private synchronized void install(Class<?> manager) {
-        if (installed.contains(manager)) {
-            return;
+    void installKnownLoaders(ClassLoader appLoader) {
+        List<ClassLoader> loaders;
+        synchronized (discoveredLoaders) {
+            installer.set(this::installIfPresent);
+            discoveredLoaders.add(appLoader);
+            loaders = new ArrayList<>(discoveredLoaders);
         }
+        loaders.forEach(this::installIfPresent);
+    }
 
-        List<HookHandle> handles = new ArrayList<>();
+    void saveReloadState(Map<String, Object> state) {
+        synchronized (discoveredLoaders) {
+            // An in-flight factory hook can still report a loader during the swap. Keep the
+            // discovery set and forward later discoveries to the new code via the empty slot.
+            installer.set(null);
+            state.put("discoveredLoaders", discoveredLoaders);
+            state.put("pluginInstaller", installer);
+        }
+        state.put("stockReset", stockReset);
+    }
+
+    @SuppressWarnings("unchecked")
+    void restoreReloadState(Map<?, ?> state) {
+        discoveredLoaders = (Set<ClassLoader>) state.get("discoveredLoaders");
+        installer = (AtomicReference<Consumer<ClassLoader>>) state.get("pluginInstaller");
+        stockReset = (ThreadLocal<Float>) state.get("stockReset");
+    }
+
+    private synchronized void installIfPresent(ClassLoader loader) {
         try {
-            ClassLoader loader = manager.getClassLoader();
-            boolean current;
             Class<?> receiver;
+            boolean current;
             try {
                 receiver = Class.forName(PREFIX + "MiFlashlightOnSystemUiReceiver", false, loader);
                 current = true;
@@ -57,7 +85,42 @@ final class FlashlightPluginHooks {
                 receiver = Class.forName(PREFIX + "MiFlashlightOperationReceiver", false, loader);
                 current = false;
             }
+            installReceiver(receiver, current);
+            installPanel(Class.forName(MANAGER, false, loader), current);
+        } catch (ClassNotFoundException ignored) {
+            // The SystemUI app loader normally does not contain the plug-in classes.
+        } catch (LinkageError error) {
+            module.log(Log.WARN, TorchModule.TAG, "Cannot load flashlight plug-in classes", error);
+        }
+    }
 
+    private void installReceiver(Class<?> receiver, boolean current) {
+        if (installed.contains(receiver)) {
+            return;
+        }
+        try {
+            // Deoptimize the callers of operateCamera, including the new receiver's wrapper.
+            module.deoptimize(receiver.getDeclaredMethod("onReceive", Context.class, Intent.class));
+            if (current) {
+                module.deoptimize(receiver.getDeclaredMethod("doCamera", Context.class, Intent.class));
+            }
+            Method operate = receiver.getDeclaredMethod("operateCamera", Context.class, Intent.class);
+            module.installHook(operate, module::interceptReceiver);
+            installed.add(receiver);
+            module.log(Log.INFO, TorchModule.TAG, "Installed flashlight hooks via " + receiver.getSimpleName());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
+            module.log(Log.WARN, TorchModule.TAG, "Cannot install " + receiver.getSimpleName(), error);
+        }
+    }
+
+    private void installPanel(Class<?> manager, boolean current) {
+        if (installed.contains(manager)) {
+            return;
+        }
+
+        List<HookHandle> handles = new ArrayList<>();
+        try {
+            ClassLoader loader = manager.getClassLoader();
             Class<?> factory = Class.forName("miui.systemui.flashlight.dagger.MiFlashlightComponent$Factory",
                     false, loader);
             Constructor<?> managerInit = manager.getDeclaredConstructor(Context.class, factory);
@@ -73,45 +136,45 @@ final class FlashlightPluginHooks {
             Class<?> controller = Class.forName(PREFIX + "MiFlashlightController", false, loader);
             Method setProgress = controller.getDeclaredMethod("setFlashlightStatus", float.class);
             Method save = manager.getDeclaredMethod("saveLogicStrength", float.class);
-            Method operate = receiver.getDeclaredMethod("operateCamera", Context.class, Intent.class);
 
-            // These callers must reach the camera and strength hooks even with ART inlining.
-            module.deoptimize(operate);
+            // These callers must reach the strength preference hook even with ART inlining.
             module.deoptimize(setProgress);
-            handles.add(module.hook(operate).intercept(module::interceptReceiver));
-            handles.add(module.hook(save).intercept(chain -> {
+            handles.add(module.installHook(save, chain -> {
                 if (chain.getArg(0).equals(stockReset.get())) {
                     return null;
                 }
                 return chain.proceed();
             }));
-            handles.add(module.hook(setProgress).intercept(chain -> {
+            handles.add(module.installHook(setProgress, chain -> {
                 return (float) chain.getArg(0) == 0f ? preserveStrength(chain, 1f) : chain.proceed();
             }));
             if (current) {
                 Method switchClick = controller.getDeclaredMethod("onSwitchLottieViewClick", View.class);
+                // The newer panel's synthetic click listener delegates through this bridge.
+                module.deoptimizeIfPresent(loader, controller.getName(), "a", controller, View.class);
+                module.deoptimizeIfPresent(loader, PREFIX + "a", "onClick", View.class);
                 module.deoptimize(switchClick);
-                handles.add(module.hook(switchClick).intercept(chain -> preserveStrength(chain, 0.5f)));
+                handles.add(module.installHook(switchClick, chain -> preserveStrength(chain, 0.5f)));
             }
-            handles.add(module.hook(lookup).intercept(chain -> {
+            handles.add(module.installHook(lookup, chain -> {
                 Object result = chain.proceed();
                 if (result instanceof String) {
                     maximum.setInt(lookupManager.get(chain.getThisObject()), TorchSettings.LOGICAL_MAX);
                 }
                 return result;
             }));
-            handles.add(module.hook(managerInit).intercept(chain -> {
+            handles.add(module.installHook(managerInit, chain -> {
                 Object result = chain.proceed();
                 maximum.setInt(chain.getThisObject(), TorchSettings.LOGICAL_MAX);
                 return result;
             }));
             installed.add(manager);
-            module.log(Log.INFO, TorchModule.TAG, "Installed flashlight hooks via " + receiver.getSimpleName());
+            module.log(Log.INFO, TorchModule.TAG, "Installed flashlight panel hooks");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
             for (HookHandle handle : handles) {
                 handle.unhook();
             }
-            module.log(Log.WARN, TorchModule.TAG, "Cannot install flashlight plug-in hooks", error);
+            module.log(Log.WARN, TorchModule.TAG, "Cannot install flashlight panel hooks", error);
         }
     }
 
