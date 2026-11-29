@@ -21,12 +21,15 @@ android {
     compileSdk = 37
     buildToolsVersion = "36.0.0"
 
+    // Keep dexlib's redistribution notices alongside HyperTorch's own assets/LICENSE.
+    packaging.resources.excludes.remove("/LICENSE")
+
     defaultConfig {
         applicationId = "io.github.aetherpx.hypertorch"
         minSdk = 33
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.2.1"
+        versionCode = 6
+        versionName = "1.3.0"
     }
 
     val releaseSigning = providers.environmentVariable("HYPEROSTORCH_KEYSTORE").orNull?.let { path ->
@@ -65,5 +68,7 @@ androidComponents.onVariants { variant ->
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
+    implementation("com.android.tools.smali:smali-dexlib2:3.0.10")
+    testImplementation("com.android.tools.smali:smali:3.0.10")
     testImplementation("junit:junit:4.13.2")
 }

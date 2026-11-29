@@ -12,11 +12,17 @@ import android.hardware.camera2.CameraManager;
 import android.provider.Settings;
 import android.util.Log;
 
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
+
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,17 +33,15 @@ import io.github.aetherpx.hypertorch.TorchSettings;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.error.HookFailedError;
 
+import static io.github.aetherpx.hypertorch.hook.FlashlightTargets.CAMERA_ID;
+import static io.github.aetherpx.hypertorch.hook.FlashlightTargets.EXTRA_STRENGTH;
+import static io.github.aetherpx.hypertorch.hook.FlashlightTargets.SAVED_STRENGTH;
+import static io.github.aetherpx.hypertorch.hook.FlashlightTargets.USE_STRENGTH_API;
+
 public final class TorchModule extends XposedModule {
     static final String TAG = "HyperTorch";
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String PLUGIN = "miui.systemui.plugin";
-    private static final String CAMERA_ID = "miui_flashlight_camera_id";
-    private static final String EXTRA_STRENGTH = "miui_flashlight_strength";
-    private static final String SAVED_STRENGTH = "mi_flashlight_strength";
-    private static final String USE_STRENGTH_API = "miui_flashlight_is_can_use_strength_level";
-    private static final String MIUI_CONTROLLER =
-            "com.android.systemui.controlcenter.policy.MiuiFlashlightControllerImpl";
-    private static final String MIUI_TILE_TOGGLE = MIUI_CONTROLLER + "$$ExternalSyntheticLambda3";
     private static final String RECEIVER_CALL = "receiver";
     private static final String TILE_CALL = "tile";
 
@@ -50,6 +54,7 @@ public final class TorchModule extends XposedModule {
     private ClassLoader targetLoader;
     private SharedPreferences preferences;
     private String primaryCamera;
+    private boolean hostObservesTorch;
 
     @Override
     public synchronized void onPackageReady(PackageReadyParam param) {
@@ -139,36 +144,50 @@ public final class TorchModule extends XposedModule {
     private void installHooks() {
         if (SYSTEM_UI.equals(targetApp.packageName)) {
             watchSystemUiApplication();
-            watchTorchStatus(targetLoader, MIUI_CONTROLLER + "$9");
-            installCameraHook("setTorchMode", boolean.class, ExceptionMode.DEFAULT,
+            FlashlightTargets symbols = null;
+            FlashlightTargets.Host ui = null;
+            FlashlightTargets.Panel embedded = null;
+            try {
+                symbols = targets(codePaths(targetApp));
+                ui = symbols.host();
+                if (symbols.hasPanelCommands()) embedded = symbols.panel();
+            } catch (IOException | RuntimeException | LinkageError error) {
+                log(Log.WARN, TAG, "Cannot read SystemUI DEX", error);
+            }
+            hostObservesTorch = ui != null && watchTorchStatus(targetLoader, ui.callback());
+            installCameraHook("setTorchMode", boolean.class, symbols, ExceptionMode.DEFAULT,
                     chain -> interceptHostTorch(chain, (boolean) chain.getArg(1), false));
-            if (watchTileToggle(targetLoader)) {
+            if (ui != null && watchTileToggle(targetLoader, ui)) {
                 // A failure from the replacement binary Camera2 call must reach the tile. In
                 // protective mode an exception before proceed() would run the original request.
-                installCameraHook("turnOnTorchWithStrengthLevel", int.class, ExceptionMode.PASSTHROUGH,
+                installCameraHook("turnOnTorchWithStrengthLevel", int.class, null, ExceptionMode.PASSTHROUGH,
                         chain -> interceptHostTorch(chain, true, true));
             }
-            if (!watchPluginContext(targetLoader)) {
+            if (ui == null || !watchPluginContext(targetLoader, ui.factory())) {
                 watchLoader(PathClassLoader.class);
                 watchLoader(DelegateLastClassLoader.class);
             }
+            if (embedded != null) plugin.installPanel(targetLoader, embedded);
         }
-        plugin.installKnownLoaders(targetLoader);
+        plugin.installKnownLoaders(targetLoader, PLUGIN.equals(targetApp.packageName) ? codePaths(targetApp) : List.of());
     }
 
-    void watchPanelTorchStatus(ClassLoader loader) {
-        // In the newer SystemUI host the controller callback is present even with the panel closed.
-        if (!SYSTEM_UI.equals(targetApp.packageName)) {
-            watchTorchStatus(loader, "miui.systemui.flashlight.MiFlashlightController$mTorchCallback$2$1");
-        }
+    FlashlightTargets targets(List<String> paths) throws IOException {
+        return new FlashlightTargets(new TorchDex(paths), message -> log(Log.INFO, TAG, message));
     }
 
-    private void watchTorchStatus(ClassLoader loader, String callbackName) {
+    boolean watchPanelTorchStatus(ClassLoader loader, String callback) {
+        return hostObservesTorch || callback == null || watchTorchStatus(loader, callback);
+    }
+
+    private boolean watchTorchStatus(ClassLoader loader, String callbackName) {
+        if (callbackName == null) return false;
+        HookHandle changedHook = null;
         try {
-            Class<?> callback = Class.forName(callbackName, false, loader);
+            Class<?> callback = TorchDex.owner(callbackName, loader).asSubclass(CameraManager.TorchCallback.class);
             Method changed = callback.getDeclaredMethod("onTorchModeChanged", String.class, boolean.class);
             Method unavailable = callback.getDeclaredMethod("onTorchModeUnavailable", String.class);
-            installHook(changed, chain -> {
+            changedHook = installHook(changed, chain -> {
                 node.onCameraStatus((String) chain.getArg(0), (boolean) chain.getArg(1), false);
                 return chain.proceed();
             });
@@ -176,12 +195,16 @@ public final class TorchModule extends XposedModule {
                 node.onCameraStatus((String) chain.getArg(0), false, true);
                 return chain.proceed();
             });
+            return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
+            if (changedHook != null) changedHook.unhook();
             log(Log.WARN, TAG, "Cannot observe torch status via " + callbackName, error);
+            return false;
         }
     }
 
-    private void installCameraHook(String name, Class<?> valueType, ExceptionMode mode, Hooker interceptor) {
+    private void installCameraHook(String name, Class<?> valueType, FlashlightTargets fallback,
+            ExceptionMode mode, Hooker interceptor) {
         // Hook the dispatch below the public wrapper, which ART can inline into tile code.
         try {
             Class<?> global = Class.forName(CameraManager.class.getName() + "$CameraManagerGlobal",
@@ -212,7 +235,7 @@ public final class TorchModule extends XposedModule {
         }
         try {
             installHook(CameraManager.class.getMethod(name, String.class, valueType), mode, interceptor);
-            deoptimizeTileToggle(targetLoader);
+            if (fallback != null) deoptimizeCallers(fallback.binaryCameraCallers(), targetLoader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
             log(Log.WARN, TAG, "Cannot hook CameraManager." + name, error);
         }
@@ -239,23 +262,21 @@ public final class TorchModule extends XposedModule {
         }
     }
 
-    private boolean watchPluginContext(ClassLoader loader) {
+    private boolean watchPluginContext(ClassLoader loader, FlashlightTargets.Entry factory) {
+        if (factory == null) return false;
         try {
-            String instance = "com.android.systemui.shared.plugins.PluginInstance";
-            Class<?> factory = Class.forName(instance + "$PluginFactory", false, loader);
-            Method createContext = factory.getDeclaredMethod("createPluginContext");
-            deoptimizeIfPresent(loader, instance, "loadPlugin");
+            Method createContext = TorchDex.bind(factory.method(), loader);
+            if (!Context.class.isAssignableFrom(createContext.getReturnType())) return false;
+            deoptimizeCallers(factory.callers(), loader);
             installHook(createContext, chain -> {
                 Object result = chain.proceed();
                 if (result instanceof Context context && PLUGIN.equals(context.getPackageName())) {
-                    plugin.discover(context.getClassLoader());
+                    plugin.discover(context.getClassLoader(), codePaths(context.getApplicationInfo()));
                 }
                 return result;
             });
             return true;
-        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
-            // Older SystemUI hosts use a different plugin factory; watch the APK class loader there.
-        } catch (RuntimeException | LinkageError | HookFailedError error) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
             log(Log.WARN, TAG, "Cannot watch the SystemUI plug-in factory", error);
         }
         return false;
@@ -271,8 +292,9 @@ public final class TorchModule extends XposedModule {
             try {
                 installHook(constructor, chain -> {
                     Object result = chain.proceed();
-                    if (isPluginPath((String) chain.getArg(0))) {
-                        plugin.discover((ClassLoader) chain.getThisObject());
+                    List<String> paths = pluginPaths((String) chain.getArg(0));
+                    if (!paths.isEmpty()) {
+                        plugin.discover((ClassLoader) chain.getThisObject(), paths);
                     }
                     return result;
                 });
@@ -282,48 +304,61 @@ public final class TorchModule extends XposedModule {
         }
     }
 
-    private boolean isPluginPath(String dexPath) {
-        if (dexPath == null) {
-            return false;
-        }
+    private static List<String> codePaths(ApplicationInfo info) {
+        List<String> paths = new ArrayList<>();
+        paths.add(info.sourceDir);
+        if (info.splitSourceDirs != null) paths.addAll(Arrays.asList(info.splitSourceDirs));
+        return paths;
+    }
+
+    List<String> previousPluginPaths(ClassLoader loader) {
+        if (PLUGIN.equals(targetApp.packageName)) return codePaths(targetApp);
+        if (loader == targetLoader) return List.of();
+        return installedPluginPaths();
+    }
+
+    private List<String> installedPluginPaths() {
         Map.Entry<Context, String> systemUi = host.get();
-        String pluginApk = systemUi == null ? null : systemUi.getValue();
-        for (String path : dexPath.split(File.pathSeparator)) {
-            if (path.equals(pluginApk) || path.contains("/" + PLUGIN + "-")) {
-                return true;
-            }
-            String fileName = new File(path).getName().toLowerCase(Locale.ROOT);
-            if (fileName.equals("miuisystemuiplugin.apk") || fileName.equals("systemuiplugin.apk")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void deoptimizeTileToggle(ClassLoader loader) {
-        deoptimizeIfPresent(loader, MIUI_TILE_TOGGLE, "run");
-        for (String name : new String[] {
-                MIUI_CONTROLLER,
-                "com.android.systemui.statusbar.policy.FlashlightControllerImpl"
-        }) {
+        if (systemUi != null) {
             try {
-                Class<?> controller = Class.forName(name, false, loader);
-                for (Method method : controller.getDeclaredMethods()) {
-                    if (method.getName().contains("setFlashlight") && method.getReturnType() == void.class) {
-                        deoptimize(method);
-                    }
-                }
-            } catch (ReflectiveOperationException | LinkageError ignored) {
-                // The vendor and AOSP controller names vary with the host SystemUI build.
-            } catch (RuntimeException error) {
-                log(Log.WARN, TAG, "Cannot deoptimize flashlight toggle in " + name, error);
+                return codePaths(systemUi.getKey().getPackageManager().getApplicationInfo(PLUGIN, 0));
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // The plug-in was removed or its package is not yet visible.
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> pluginPaths(String dexPath) {
+        if (dexPath == null) return List.of();
+        List<String> paths = new ArrayList<>();
+        List<String> installed = installedPluginPaths();
+        for (String path : dexPath.split(File.pathSeparator)) {
+            if (installed.contains(path) || (installed.isEmpty() && isPluginApk(path))) paths.add(path);
+        }
+        return paths;
+    }
+
+    private static boolean isPluginApk(String path) {
+        String name = new File(path).getName().toLowerCase(Locale.ROOT);
+        return name.endsWith(".apk") && (path.contains("/" + PLUGIN + "-")
+                || name.equals("miuisystemuiplugin.apk") || name.equals("systemuiplugin.apk"));
+    }
+
+    void deoptimizeCallers(List<? extends MethodReference> callers, ClassLoader loader) {
+        for (var caller : callers) {
+            try {
+                deoptimize(TorchDex.bind(caller, loader));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                log(Log.WARN, TAG, "Cannot deoptimize " + caller, error);
             }
         }
     }
 
-    private boolean watchTileToggle(ClassLoader loader) {
+    private boolean watchTileToggle(ClassLoader loader, FlashlightTargets.Host ui) {
+        if (ui.tile() == null) return false;
         try {
-            Method toggle = Class.forName(MIUI_TILE_TOGGLE, false, loader).getDeclaredMethod("run");
+            Method toggle = TorchDex.bind(ui.tile(), loader);
             deoptimize(toggle);
             installHook(toggle, chain -> {
                 String previous = torchCaller.get();
@@ -334,36 +369,18 @@ public final class TorchModule extends XposedModule {
                     restoreTorchCaller(previous);
                 }
             });
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            // Other SystemUI builds can use the binary Camera2 path without this runnable.
-            return false;
-        } catch (RuntimeException | HookFailedError error) {
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException | HookFailedError error) {
             log(Log.WARN, TAG, "Cannot watch the SystemUI tile toggle", error);
             return false;
         }
+        if (ui.reset() == null) return true;
         try {
-            Method reset = Class.forName(MIUI_CONTROLLER, false, loader)
-                    .getDeclaredMethod("doSuperFlashlightStrategy");
-            // On this host the method only overwrites mi_flashlight_strength with 50%.
-            installHook(reset, chain -> host.get() != null && TILE_CALL.equals(torchCaller.get())
-                    ? null : chain.proceed());
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            // Hosts without Super Flash do not reset the saved level here.
-        } catch (RuntimeException | HookFailedError error) {
+            Method reset = TorchDex.bind(ui.reset(), loader);
+            installHook(reset, chain -> host.get() != null && TILE_CALL.equals(torchCaller.get()) ? null : chain.proceed());
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException | HookFailedError error) {
             log(Log.WARN, TAG, "Cannot retain brightness across the SystemUI tile reset", error);
         }
         return true;
-    }
-
-    void deoptimizeIfPresent(ClassLoader loader, String className, String methodName,
-            Class<?>... parameterTypes) {
-        try {
-            deoptimize(Class.forName(className, false, loader).getDeclaredMethod(methodName, parameterTypes));
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            // The exact caller name can differ between releases.
-        } catch (RuntimeException error) {
-            log(Log.WARN, TAG, "Cannot deoptimize " + className + "." + methodName, error);
-        }
     }
 
     Object interceptReceiver(Chain chain) throws Throwable {
