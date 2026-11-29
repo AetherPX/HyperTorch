@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">HyperTorch</string>
     <string name="module_description">On unsupported devices, enable the native flashlight brightness slider in HyperOS, and remember brightness when the light is turned off using the switch.</string>
-    <string name="intro">Drag the slider to 0 to turn the light off and start at the configured maximum next time. Turning it off with the panel button or Control Center tile keeps the current brightness.</string>
     <string name="framework_title">LSPosed connection</string>
     <string name="framework_waiting">Waiting for LSPosed. Enable the module in the manager and reopen this screen.</string>
     <string name="framework_connecting">Connecting to the framework…</string>
