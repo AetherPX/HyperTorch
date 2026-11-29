@@ -92,6 +92,24 @@ public class FlashlightTargetsTest {
         assertTrue(messages.contains("flashlight command: 2 matches; skipping"));
     }
 
+    @Test public void cameraDispatchCanMoveIntoACalledReceiverHelper() throws Exception {
+        String command = receiver("Lother/A;", "b");
+        String helperCall = "invoke-static {v0, v1, v2, v3}, Lother/A;->c(Landroid/hardware/camera2/CameraManager;Ljava/lang/String;IZ)V";
+        int first = command.indexOf("invoke-virtual {v0, v1, v3}");
+        int end = command.indexOf("return-void", first);
+        String extracted = command.substring(0, first) + helperCall + "\n    " + command.substring(end) + """
+                .method private static c(Landroid/hardware/camera2/CameraManager;Ljava/lang/String;IZ)V
+                    .locals 0
+                    invoke-virtual {p0, p1, p3}, Landroid/hardware/camera2/CameraManager;->setTorchMode(Ljava/lang/String;Z)V
+                    invoke-virtual {p0, p1, p2}, Landroid/hardware/camera2/CameraManager;->turnOnTorchWithStrengthLevel(Ljava/lang/String;I)V
+                    return-void
+                .end method
+                """;
+        var target = panel(apk("classes.dex", extracted)).receiver();
+        assertEquals("b", target.method().getName());
+        assertNull(panel(apk("classes.dex", extracted.replace(helperCall, "nop"))).receiver());
+    }
+
     @Test public void onlyClickThatActuallyPassesHalfCanSuppressTheSavedLevel() throws Exception {
         String manager = """
                 .class public Lp/M;
@@ -143,8 +161,115 @@ public class FlashlightTargetsTest {
         var button = panel(apk("classes.dex", manager, controller + write + slide)).button();
         assertEquals("press", button.click().method().getName());
         assertEquals("b", button.save().getName());
+        // The compiler copied 50% into a different register, then reused the original register.
+        String copied = write.replace("invoke-virtual {v0, v1}",
+                "move/from16 v2, v1\n    const/4 v1, 0\n    nop\n    invoke-virtual {v0, v2}");
+        assertEquals("press", panel(apk("classes.dex", manager, controller + copied + slide)).button().click().method().getName());
         // The click now saves 100%; the unused 50% constant and a separate slider write are both decoys.
         String full = write.replace("invoke-virtual {v0, v1}", "invoke-virtual {v0, v2}");
         assertNull(panel(apk("classes.dex", manager, controller + full + slide)).button());
+    }
+
+    private FlashlightTargets.Host hostWithReset(String brightness) throws Exception {
+        String source = """
+                .class public Lp/T;
+                .super Ljava/lang/Object;
+                .implements Ljava/lang/Runnable;
+                .field resolver:Landroid/content/ContentResolver;
+                .field camera:Landroid/hardware/camera2/CameraManager;
+                .method public run()V
+                    .locals 3
+                    invoke-direct {p0}, Lp/T;->reset()V
+                    iget-object v0, p0, Lp/T;->resolver:Landroid/content/ContentResolver;
+                    const-string v1, "mi_flashlight_strength"
+                    invoke-static {v0, v1}, Landroid/provider/Settings$Global;->getFloat(Landroid/content/ContentResolver;Ljava/lang/String;)F
+                    move-result v2
+                    float-to-int v2, v2
+                    iget-object v0, p0, Lp/T;->camera:Landroid/hardware/camera2/CameraManager;
+                    const-string v1, "0"
+                    invoke-virtual {v0, v1, v2}, Landroid/hardware/camera2/CameraManager;->turnOnTorchWithStrengthLevel(Ljava/lang/String;I)V
+                    const/4 v2, 0
+                    invoke-virtual {v0, v1, v2}, Landroid/hardware/camera2/CameraManager;->setTorchMode(Ljava/lang/String;Z)V
+                    return-void
+                .end method
+                .method private reset()V
+                    .locals 5
+                    const-string v3, "ro.miui.support.superflash"
+                    const/4 v4, 0
+                    invoke-static {v3, v4}, Landroid/os/SystemProperties;->getInt(Ljava/lang/String;I)I
+                    move-result v3
+                    iget-object v0, p0, Lp/T;->resolver:Landroid/content/ContentResolver;
+                    const-string v4, "mi_flashlight_strength"
+                    move-object/from16 v1, v4
+                    %s
+                    invoke-static/range {v0 .. v2}, Landroid/provider/Settings$Global;->putFloat(Landroid/content/ContentResolver;Ljava/lang/String;F)Z
+                    return-void
+                .end method
+                """.formatted(brightness);
+        return new FlashlightTargets(new TorchDex(List.of(apk("classes.dex", source))), messages::add).host();
+    }
+
+    @Test public void tileResetRequiresTheRightKeyAndValueOnEveryIncomingPath() throws Exception {
+        String branches = """
+                if-eqz v3, :other
+                const/high16 v4, 0x3f000000
+                move/16 v2, v4
+                goto :save
+                :other
+                const v2, 0x3f000000
+                :save
+                """;
+        var matched = hostWithReset(branches);
+        assertEquals("run", matched.tile().getName());
+        assertEquals("reset", matched.reset().getName());
+        assertNull(hostWithReset(branches.replace("const v2, 0x3f000000", "const v2, 0x3f800000")).reset());
+        assertNull(hostWithReset(branches + "const-string v1, \"another_setting\"").reset());
+        assertNull(hostWithReset(branches + "iput-object v0, p0, Lp/T;->resolver:Landroid/content/ContentResolver;").reset());
+    }
+
+    @Test public void switchCasesMustAgreeWithTheDefaultValue() throws Exception {
+        String cases = """
+                packed-switch v3, :cases
+                const/high16 v2, 0x3f000000
+                goto :save
+                :selected
+                const v2, 0x3f000000
+                goto :save
+                :cases
+                .packed-switch 0x1
+                    :selected
+                .end packed-switch
+                :save
+                """;
+        assertNotNull(hostWithReset(cases).reset());
+        assertNull(hostWithReset(cases.replace("const v2, 0x3f000000", "const v2, 0x3f800000")).reset());
+    }
+
+    @Test public void loopAndExceptionPathsCannotCarryAStaleHalf() throws Exception {
+        String loop = """
+                const/high16 v2, 0x3f000000
+                :head
+                if-eqz v3, :save
+                const/high16 v2, 0x3f800000
+                const/4 v3, 0
+                goto :head
+                :save
+                """;
+        assertNull(hostWithReset(loop).reset());
+        String handler = """
+                const/high16 v2, 0x3f800000
+                :try_start
+                const-string v4, "tag"
+                invoke-static {v4, v4}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+                :try_end
+                const/high16 v2, 0x3f000000
+                goto :save
+                .catch Ljava/lang/RuntimeException; {:try_start .. :try_end} :caught
+                :caught
+                move-exception v4
+                :save
+                """;
+        assertNull(hostWithReset(handler).reset());
+        assertNotNull(hostWithReset(handler.replace("0x3f800000", "0x3f000000")).reset());
     }
 }

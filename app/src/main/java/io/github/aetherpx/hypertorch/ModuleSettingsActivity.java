@@ -67,7 +67,7 @@ public final class ModuleSettingsActivity extends Activity {
         hideIcon.setOnClickListener(view -> setIconHidden(hideIcon.isChecked()));
         restart = findViewById(R.id.restart_scope);
         restartStatus = findViewById(R.id.restart_status);
-        restart.setOnClickListener(view -> app().restartScope());
+        restart.setOnClickListener(view -> app().restartSystemUiApps());
         formLoaded = state != null && state.getBoolean(FORM_LOADED);
         if (!formLoaded) {
             showSettings(TorchSettings.DEFAULTS);
@@ -113,7 +113,6 @@ public final class ModuleSettingsActivity extends Activity {
 
     private void onServiceChanged() {
         XposedService service = app().service();
-        showRestartStatus();
         int attempt = ++connection;
         preferences = null;
         if (saving) {
@@ -255,7 +254,7 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     private void showRestartStatus() {
-        restart.setEnabled(app().service() != null && !app().restarting());
+        restart.setEnabled(!app().restarting());
         restartStatus.setText(app().restartResult().describe(this));
     }
 

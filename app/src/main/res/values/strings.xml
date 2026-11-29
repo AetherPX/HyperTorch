@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">HyperTorch</string>
     <string name="module_description">On unsupported devices, enable the native flashlight brightness slider in HyperOS, and remember brightness when the light is turned off using the switch.</string>
     <string name="framework_title">LSPosed connection</string>
-    <string name="framework_waiting">Waiting for LSPosed. Enable the module in the manager and reopen this screen.</string>
+    <string name="framework_waiting">Waiting for LSPosed. To edit brightness settings, enable the module in the manager and reopen this screen.</string>
     <string name="framework_connecting">Connecting to the framework…</string>
     <string name="framework_connected">Connected to %1$s (API %2$d)</string>
     <string name="framework_incompatible">API %1$d detected. This module requires API 102 or later.</string>
@@ -27,11 +27,9 @@
     <string name="hide_icon">Hide launcher icon</string>
     <string name="hide_icon_help">You can always open these settings from the module’s scope screen in LSPosed and turn the icon back on.</string>
     <string name="icon_change_failed">Could not change launcher icon visibility.</string>
-    <string name="restart_scope">Restart scoped apps</string>
+    <string name="restart_scope">Restart System UI and its plugin</string>
     <string name="restart_help">Requires root. Restarting System UI briefly hides the status bar and Control Center.</string>
-    <string name="restart_busy">Requesting root and restarting scoped apps…</string>
-    <string name="restart_scope_unavailable">Could not read the module scope from LSPosed.</string>
-    <string name="restart_empty">Neither System UI nor the System UI Plugin is selected in LSPosed.</string>
+    <string name="restart_busy">Requesting root to restart System UI and its plugin…</string>
     <string name="restart_no_root">No root access. Allow this module in your root manager, then try again.</string>
     <string name="restart_timeout">The root request timed out. Check your root manager and the app status before retrying.</string>
     <string name="restart_failed">Could not complete the restart.</string>

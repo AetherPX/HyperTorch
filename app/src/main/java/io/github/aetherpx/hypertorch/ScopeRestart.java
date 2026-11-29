@@ -17,8 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import io.github.libxposed.service.XposedService;
-
 final class ScopeRestart {
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String PLUGIN = "miui.systemui.plugin";
@@ -44,23 +42,12 @@ final class ScopeRestart {
         }
     }
 
-    static Result run(Context context, XposedService service) {
-        List<String> scope;
-        try {
-            scope = service.getScope();
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Cannot read module scope", error);
-            return new Result(R.string.restart_scope_unavailable);
-        }
-
+    static Result run(Context context) {
         Map<String, Integer> targets = new LinkedHashMap<>();
         StringBuilder calls = new StringBuilder();
         try {
             // Stop the plugin first: the persistent host may load it again as it restarts.
             for (String pkg : List.of(PLUGIN, SYSTEM_UI)) {
-                if (!scope.contains(pkg)) {
-                    continue;
-                }
                 try {
                     int uid = context.getPackageManager().getPackageUid(pkg, 0);
                     targets.put(pkg, R.string.restart_failed); // Until the shell confirms an outcome.
@@ -69,9 +56,6 @@ final class ScopeRestart {
                 } catch (PackageManager.NameNotFoundException missing) {
                     targets.put(pkg, R.string.restart_not_installed);
                 }
-            }
-            if (targets.isEmpty()) {
-                return new Result(R.string.restart_empty);
             }
             if (calls.length() == 0) {
                 return new Result(0, targets);
@@ -86,7 +70,7 @@ final class ScopeRestart {
             Thread.currentThread().interrupt();
             return new Result(R.string.restart_failed, targets);
         } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot restart scoped apps", error);
+            Log.w(TAG, "Cannot restart the System UI apps", error);
             return new Result(R.string.restart_failed, targets);
         }
     }

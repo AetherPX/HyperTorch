@@ -60,6 +60,7 @@ public final class TorchApplication extends Application {
 
     void addRestartObserver(Runnable observer) {
         restartObservers.add(observer);
+        observer.run();
     }
 
     void removeRestartObserver(Runnable observer) {
@@ -74,21 +75,20 @@ public final class TorchApplication extends Application {
         return restartResult;
     }
 
-    void restartScope() {
-        XposedService bound = service;
-        if (bound == null || restarting) {
+    void restartSystemUiApps() {
+        if (restarting) {
             return;
         }
         restarting = true;
         setRestartResult(new ScopeRestart.Result(R.string.restart_busy));
         // A root prompt can outlive the Activity or take much longer than a preference write.
         new Thread(() -> {
-            ScopeRestart.Result result = ScopeRestart.run(this, bound);
+            ScopeRestart.Result result = ScopeRestart.run(this);
             main.post(() -> {
                 restarting = false;
                 setRestartResult(result);
             });
-        }, "restart-scope").start();
+        }, "restart-system-ui").start();
     }
 
     private void setRestartResult(ScopeRestart.Result result) {

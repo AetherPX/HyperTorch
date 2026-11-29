@@ -5,16 +5,20 @@ import com.android.tools.smali.dexlib2.Opcode;
 import com.android.tools.smali.dexlib2.iface.ClassDef;
 import com.android.tools.smali.dexlib2.iface.Method;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
+import com.android.tools.smali.dexlib2.iface.instruction.SwitchPayload;
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import static io.github.aetherpx.hypertorch.hook.DexArguments.callsWith;
 import static io.github.aetherpx.hypertorch.hook.TorchDex.*;
 
 /** Identify Xiaomi flashlight code by its protocol and Android API calls, independently of vendor symbols. */
@@ -23,6 +27,7 @@ final class FlashlightTargets {
     static final String EXTRA_STRENGTH = "miui_flashlight_strength";
     static final String USE_STRENGTH_API = "miui_flashlight_is_can_use_strength_level";
     static final String SAVED_STRENGTH = "mi_flashlight_strength";
+    private static final int HALF_BITS = Float.floatToIntBits(0.5f);
     private static final String CONTEXT = "Landroid/content/Context;";
     private static final String INTENT = "Landroid/content/Intent;";
     private static final String OBJECT = "Ljava/lang/Object;";
@@ -35,6 +40,7 @@ final class FlashlightTargets {
     private static final String STRENGTH = CAMERA + "->turnOnTorchWithStrengthLevel(Ljava/lang/String;I)V";
     private static final String GLOBAL = "Landroid/provider/Settings$Global;->";
     private static final String GET = GLOBAL + "getFloat(Landroid/content/ContentResolver;Ljava/lang/String;F)F";
+    private static final String GET_NO_DEFAULT = GLOBAL + "getFloat(Landroid/content/ContentResolver;Ljava/lang/String;)F";
     private static final String PUT = GLOBAL + "putFloat(Landroid/content/ContentResolver;Ljava/lang/String;F)Z";
     private static final String MAX_KEY = "Landroid/hardware/camera2/CameraCharacteristics;->FLASH_INFO_STRENGTH_MAXIMUM_LEVEL:Landroid/hardware/camera2/CameraCharacteristics$Key;";
     private static final Set<String> RESET_CALLS = Set.of(PUT, CONTEXT + "->getContentResolver()Landroid/content/ContentResolver;",
@@ -72,9 +78,9 @@ final class FlashlightTargets {
     Panel panel() {
         List<Method> operations = dex.find(EXTRA_STRENGTH,
                 c -> "Landroid/content/BroadcastReceiver;".equals(c.getSuperclass()),
-                m -> signature(m, "V", CONTEXT, INTENT) && literal(m, CAMERA_ID) && literal(m, EXTRA_STRENGTH)
+                (c, m) -> signature(m, "V", CONTEXT, INTENT) && literal(m, CAMERA_ID) && literal(m, EXTRA_STRENGTH)
                         && literal(m, USE_STRENGTH_API) && calls(m, INTENT + "->getIntExtra(Ljava/lang/String;I)I")
-                        && calls(m, MODE) && calls(m, STRENGTH));
+                        && switchesCamera(c, m));
         List<Entry> commands = new ArrayList<>();
         for (Method operation : operations) {
             Entry command = entry(operation, c -> operation.getDefiningClass().equals(c.getType()));
@@ -82,7 +88,7 @@ final class FlashlightTargets {
         }
         Entry receiver = unique("flashlight command", commands);
         Method read = unique("saved flashlight brightness reader", dex.find(SAVED_STRENGTH, c -> holds(c, CONTEXT),
-                m -> signature(m, "F") && literal(m, SAVED_STRENGTH) && calls(m, GET)));
+                m -> signature(m, "F") && readsSavedStrength(m)));
         String manager = read == null ? null : read.getDefiningClass();
         Method callback = unique("panel torch callback", dex.find(CALLBACK, c -> CALLBACK.equals(c.getSuperclass()),
                 m -> m.getName().equals("onTorchModeUnavailable") && signature(m, "V", STRING)
@@ -94,6 +100,37 @@ final class FlashlightTargets {
 
     private static boolean onReceive(Method method) {
         return method.getName().equals("onReceive") && signature(method, "V", CONTEXT, INTENT);
+    }
+
+    private static boolean readsSavedStrength(Method method) {
+        return literal(method, SAVED_STRENGTH) && (callsWith(method, GET, SAVED_STRENGTH, null)
+                || callsWith(method, GET_NO_DEFAULT, SAVED_STRENGTH));
+    }
+
+    private static boolean switchesCamera(ClassDef receiver, Method operation) {
+        if (calls(operation, MODE) && calls(operation, STRENGTH)) return true;
+        // Compilers can extract the Camera2 calls into helpers. Follow only statically resolved
+        // calls in this receiver; a virtual override or a neighbouring method is not evidence.
+        var helpers = new HashMap<MethodReference, Method>();
+        for (Method method : receiver.getDirectMethods()) {
+            if (!method.getName().startsWith("<") && !method.equals(operation)) helpers.put(method, method);
+        }
+        var pending = new ArrayDeque<Method>();
+        pending.add(operation);
+        boolean binary = false, strength = false;
+        while (!pending.isEmpty()) {
+            for (var call : refs(pending.removeFirst(), null, MethodReference.class).collect(Collectors.toList())) {
+                if (CAMERA.equals(call.getDefiningClass())) {
+                    binary |= MODE.equals(call.toString());
+                    strength |= STRENGTH.equals(call.toString());
+                    if (binary && strength) return true;
+                } else {
+                    Method helper = helpers.remove(call);
+                    if (helper != null) pending.addLast(helper);
+                }
+            }
+        }
+        return false;
     }
 
     private Range range(Method read) {
@@ -125,9 +162,9 @@ final class FlashlightTargets {
 
     private Button button(String manager) {
         Method save = unique("saved flashlight brightness writer", dex.find(manager, c -> manager.equals(c.getType()),
-                m -> signature(m, "V", "F") && literal(m, SAVED_STRENGTH) && calls(m, PUT)));
+                m -> signature(m, "V", "F") && literal(m, SAVED_STRENGTH) && callsWith(m, PUT, SAVED_STRENGTH, null)));
         if (save == null) return null;
-        var writers = dex.find(manager, c -> holds(c, manager), m -> signature(m, "V", VIEW) && passesHalf(m, save.toString()));
+        var writers = dex.find(manager, c -> holds(c, manager), m -> signature(m, "V", VIEW) && callsWith(m, save.toString(), HALF_BITS));
         if (writers.isEmpty()) return null; // Older panels do not force 50% on click.
         List<Entry> clicks = new ArrayList<>();
         for (Method writer : writers) {
@@ -145,13 +182,13 @@ final class FlashlightTargets {
     Host host() {
         Method tile = unique("Control Center flashlight toggle", dex.find(SAVED_STRENGTH,
                 c -> c.getInterfaces().contains("Ljava/lang/Runnable;") || holds(c, CAMERA),
-                m -> signature(m, "V") && literal(m, SAVED_STRENGTH) && calls(m, GET) && calls(m, MODE) && calls(m, STRENGTH)));
+                m -> signature(m, "V") && readsSavedStrength(m) && calls(m, MODE) && calls(m, STRENGTH)));
         Method reset = null;
         if (tile != null) {
             var callees = refs(tile, null, MethodReference.class).filter(m -> signature(m, "V")).collect(Collectors.toSet());
             var owners = callees.stream().map(MethodReference::getDefiningClass).collect(Collectors.toSet());
             var resets = dex.find(SAVED_STRENGTH, c -> owners.contains(c.getType()), m -> callees.contains(m)
-                    && literal(m, SAVED_STRENGTH) && literal(m, "ro.miui.support.superflash") && passesHalf(m, PUT));
+                    && literal(m, "ro.miui.support.superflash") && callsWith(m, PUT, SAVED_STRENGTH, HALF_BITS));
             if (!resets.isEmpty()) {
                 reset = unique("tile brightness reset", resets);
                 if (reset != null && !isStandaloneReset(reset)) {
@@ -184,6 +221,7 @@ final class FlashlightTargets {
             } else {
                 String op = instruction.getOpcode().name;
                 if (!(op.startsWith("move") || op.startsWith("const") || op.startsWith("if-") || op.startsWith("goto")
+                        || op.equals("packed-switch") || op.equals("sparse-switch") || instruction instanceof SwitchPayload
                         || op.equals("iget-object") || op.equals("return-void") || op.equals("nop"))) return false;
             }
         }

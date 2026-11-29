@@ -5,12 +5,8 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile;
 import com.android.tools.smali.dexlib2.dexbacked.ZipDexContainer;
 import com.android.tools.smali.dexlib2.iface.ClassDef;
 import com.android.tools.smali.dexlib2.iface.Method;
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction;
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction;
-import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction;
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction;
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import com.android.tools.smali.dexlib2.iface.reference.Reference;
@@ -26,6 +22,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -72,13 +69,17 @@ final class TorchDex {
     }
 
     List<Method> find(String dexString, Predicate<ClassDef> owner, Predicate<Method> method) {
+        return find(dexString, owner, (type, candidate) -> method.test(candidate));
+    }
+
+    List<Method> find(String dexString, Predicate<ClassDef> owner, BiPredicate<ClassDef, Method> method) {
         List<Method> matches = new ArrayList<>();
         for (var dex : dexFiles) {
             if (!containsString(dex, dexString)) continue;
             for (var type : dex.getClasses()) {
                 if (!owner.test(type)) continue;
                 for (var candidate : type.getMethods()) {
-                    if (method.test(candidate)) matches.add(candidate);
+                    if (method.test(type, candidate)) matches.add(candidate);
                 }
             }
         }
@@ -108,26 +109,6 @@ final class TorchDex {
 
     static boolean literal(Method method, String text) {
         return refs(method, null, StringReference.class).anyMatch(s -> text.equals(s.getString()));
-    }
-
-    /** Verify that the 0.5f constant supplies the writer's float argument, rather than just occurring nearby. */
-    static boolean passesHalf(Method method, String writer) {
-        var body = method.getImplementation();
-        if (body == null) return false;
-        int constant = -1;
-        for (Instruction i : body.getInstructions()) {
-            if (constant >= 0 && i instanceof ReferenceInstruction call && writer.equals(call.getReference().toString())) {
-                if (i instanceof RegisterRangeInstruction range
-                        && range.getStartRegister() + range.getRegisterCount() - 1 == constant) return true;
-                // save(float) uses two registers (including this), Settings.Global.putFloat uses three.
-                if (i instanceof FiveRegisterInstruction invoke
-                        && (invoke.getRegisterCount() == 2 && invoke.getRegisterD() == constant
-                            || invoke.getRegisterCount() == 3 && invoke.getRegisterE() == constant)) return true;
-            }
-            constant = i instanceof NarrowLiteralInstruction value && i instanceof OneRegisterInstruction register
-                    && value.getNarrowLiteral() == Float.floatToIntBits(0.5f) ? register.getRegisterA() : -1;
-        }
-        return false;
     }
 
     static boolean calls(Method method, String descriptor) {

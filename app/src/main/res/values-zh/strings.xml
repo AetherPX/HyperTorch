@@ -2,7 +2,7 @@
 <resources>
     <string name="module_description">在不受支持的设备上启用澎湃 OS 原生手电筒亮度滑块，使用开关关灯时记住亮度。</string>
     <string name="framework_title">LSPosed 连接</string>
-    <string name="framework_waiting">正在等待 LSPosed。请在管理器中启用模块，再重新打开此页面。</string>
+    <string name="framework_waiting">正在等待 LSPosed。如需修改亮度设置，请在管理器中启用模块，再重新打开此页面。</string>
     <string name="framework_connecting">正在连接框架…</string>
     <string name="framework_connected">已连接 %1$s（API %2$d）</string>
     <string name="framework_incompatible">当前框架为 API %1$d。本模块需要 API 102 或更新版本。</string>
@@ -26,11 +26,9 @@
     <string name="hide_icon">隐藏桌面图标</string>
     <string name="hide_icon_help">隐藏后，仍可从 LSPosed 的模块作用域页面打开设置，并在这里恢复图标。</string>
     <string name="icon_change_failed">未能更改桌面图标的显示状态。</string>
-    <string name="restart_scope">重启作用域内应用</string>
+    <string name="restart_scope">重启系统界面和系统界面组件</string>
     <string name="restart_help">需要 Root 授权。重启系统界面时，状态栏和控制中心会短暂消失。</string>
-    <string name="restart_busy">正在请求 Root 权限并重启作用域内应用…</string>
-    <string name="restart_scope_unavailable">无法从 LSPosed 读取模块作用域。</string>
-    <string name="restart_empty">LSPosed 作用域中未勾选系统界面或系统界面组件。</string>
+    <string name="restart_busy">正在请求 Root 权限以重启系统界面和系统界面组件…</string>
     <string name="restart_no_root">未获得 Root 权限。请在 Root 管理器中允许本模块，再重试。</string>
     <string name="restart_timeout">Root 操作超时。请先确认管理器的授权和应用状态，再重试。</string>
     <string name="restart_failed">未能完成重启。</string>
