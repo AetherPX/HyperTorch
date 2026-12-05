@@ -21,14 +21,11 @@ import io.github.libxposed.api.XposedInterface.HookHandle;
 import io.github.libxposed.api.error.HookFailedError;
 
 final class FlashlightPluginHooks {
-    private static final Float BUTTON_RESET_STRENGTH = 0.5f;
-
     private final TorchModule module;
     private final Map<ClassLoader, List<String>> scanned = new HashMap<>();
     private Set<ClassLoader> discoveredLoaders = new HashSet<>();
     private Map<ClassLoader, List<String>> apkPaths = new HashMap<>();
     private AtomicReference<Consumer<ClassLoader>> installer = new AtomicReference<>();
-    private ThreadLocal<Float> stockReset = new ThreadLocal<>();
     private boolean reloading;
 
     FlashlightPluginHooks(TorchModule module) {
@@ -70,7 +67,6 @@ final class FlashlightPluginHooks {
             state.put("pluginInstaller", installer);
             state.put("pluginApkPaths", apkPaths);
         }
-        state.put("stockReset", stockReset);
     }
 
     @SuppressWarnings("unchecked")
@@ -80,7 +76,6 @@ final class FlashlightPluginHooks {
         if (state.containsKey("pluginApkPaths")) {
             apkPaths = (Map<ClassLoader, List<String>>) state.get("pluginApkPaths");
         }
-        stockReset = (ThreadLocal<Float>) state.get("stockReset");
     }
 
     private synchronized void installIfPresent(ClassLoader loader) {
@@ -102,9 +97,8 @@ final class FlashlightPluginHooks {
     boolean installPanel(ClassLoader loader, FlashlightTargets.Panel panel) {
         boolean receiver = panel.receiver() == null || installReceiver(loader, panel.receiver());
         boolean range = panel.range() == null || installRange(loader, panel.range());
-        boolean button = panel.button() == null || installButton(loader, panel.button());
         boolean callback = module.watchPanelTorchStatus(loader, panel.callback());
-        return receiver && range && button && callback;
+        return receiver && range && callback;
     }
 
     private boolean installReceiver(ClassLoader loader, FlashlightTargets.Entry receiver) {
@@ -150,35 +144,4 @@ final class FlashlightPluginHooks {
         }
     }
 
-    private boolean installButton(ClassLoader loader, FlashlightTargets.Button button) {
-        HookHandle saveHook = null;
-        try {
-            Method click = TorchDex.bind(button.click().method(), loader);
-            Method save = TorchDex.bind(button.save(), loader);
-            module.deoptimizeCallers(button.click().callers(), loader);
-            module.deoptimize(click);
-            saveHook = module.installHook(save, chain -> BUTTON_RESET_STRENGTH.equals(stockReset.get())
-                    && BUTTON_RESET_STRENGTH.equals(chain.getArg(0)) ? null : chain.proceed());
-            module.installHook(click, this::preserveButtonStrength);
-            return true;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError | HookFailedError error) {
-            if (saveHook != null) saveHook.unhook();
-            module.log(Log.WARN, TorchModule.TAG, "Cannot install panel button brightness hooks", error);
-            return false;
-        }
-    }
-
-    private Object preserveButtonStrength(Chain chain) throws Throwable {
-        Float previous = stockReset.get();
-        stockReset.set(BUTTON_RESET_STRENGTH);
-        try {
-            return chain.proceed();
-        } finally {
-            if (previous == null) {
-                stockReset.remove();
-            } else {
-                stockReset.set(previous);
-            }
-        }
-    }
 }

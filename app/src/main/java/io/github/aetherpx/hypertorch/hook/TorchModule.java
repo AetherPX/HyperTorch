@@ -373,13 +373,6 @@ public final class TorchModule extends XposedModule {
             log(Log.WARN, TAG, "Cannot watch the SystemUI tile toggle", error);
             return false;
         }
-        if (ui.reset() == null) return true;
-        try {
-            Method reset = TorchDex.bind(ui.reset(), loader);
-            installHook(reset, chain -> host.get() != null && TILE_CALL.equals(torchCaller.get()) ? null : chain.proceed());
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException | HookFailedError error) {
-            log(Log.WARN, TAG, "Cannot retain brightness across the SystemUI tile reset", error);
-        }
         return true;
     }
 
