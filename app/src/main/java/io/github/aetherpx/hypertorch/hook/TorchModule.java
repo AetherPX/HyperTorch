@@ -1,5 +1,6 @@
 package io.github.aetherpx.hypertorch.hook;
 
+import android.annotation.SuppressLint;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
@@ -44,6 +45,7 @@ public final class TorchModule extends XposedModule {
     private static final String PLUGIN = "miui.systemui.plugin";
     private static final String RECEIVER_CALL = "receiver";
     private static final String TILE_CALL = "tile";
+    private static final String MI_OS_VERSION = "ro.mi.os.version.name";
 
     private final FlashlightPluginHooks plugin = new FlashlightPluginHooks(this);
     private final TorchNode node = new TorchNode(this);
@@ -63,10 +65,26 @@ public final class TorchModule extends XposedModule {
                 || !(SYSTEM_UI.equals(pkg) || PLUGIN.equals(pkg))) {
             return;
         }
+        if (!hasMiOsVersion()) {
+            log(Log.INFO, TAG, MI_OS_VERSION + " is absent; hooks are disabled");
+            return;
+        }
 
         targetApp = param.getApplicationInfo();
         targetLoader = param.getClassLoader();
         installHooks();
+    }
+
+    /** The hooks only target MIUI/HyperOS classes, so stay inert on AOSP or other ROMs. */
+    @SuppressLint("PrivateApi") // SystemProperties has no public SDK equivalent.
+    private static boolean hasMiOsVersion() {
+        try {
+            Class<?> properties = Class.forName("android.os.SystemProperties");
+            Object value = properties.getMethod("get", String.class).invoke(null, MI_OS_VERSION);
+            return value instanceof String name && !name.isEmpty();
+        } catch (ReflectiveOperationException | LinkageError | SecurityException error) {
+            return false;
+        }
     }
 
     @Override
