@@ -76,26 +76,7 @@ final class TorchNode {
             return false;
         }
 
-        QtiTorchChannel.Setting staged = null;
-        if (QtiTorchChannel.matches(node)) {
-            try {
-                staged = QtiTorchChannel.stage(node, brightness, TorchNode::write);
-            } catch (IOException | SecurityException error) {
-                warn("Cannot stage QTI torch current at ", path, error);
-            }
-        }
-        try {
-            enable.run();
-        } catch (Throwable error) {
-            if (staged != null) {
-                try {
-                    staged.restore(TorchNode::write);
-                } catch (IOException | SecurityException restoreError) {
-                    module.log(Log.WARN, TorchModule.TAG, "Cannot restore torch current at " + path, restoreError);
-                }
-            }
-            throw error;
-        }
+        enable.run();
 
         if (current != null && pendingBrightness.get() != null) {
             pendingBrightness.set(brightness);
@@ -106,8 +87,7 @@ final class TorchNode {
             if (current == null) {
                 active.set(Map.entry(cameraId, node.toString()));
                 pendingBrightness.set(brightness);
-                String order = staged != null ? " (QTI current set before Camera2 ON)" : "";
-                module.log(Log.INFO, TorchModule.TAG, "Applied brightness " + brightness + " to " + node + order);
+                module.log(Log.INFO, TorchModule.TAG, "Applied brightness " + brightness + " to " + node);
             }
             return true;
         } catch (IOException | SecurityException error) {
