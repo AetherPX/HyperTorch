@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          # The build derives versionCode/versionName from the full commit count.
+          fetch-depth: 0
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin

@@ -2,6 +2,13 @@ plugins {
     id("com.android.application")
 }
 
+// Both version fields follow the repository history so every pushed commit gets a unique,
+// increasing version. The GitHub workflow checks out the full history for this count.
+val commitCount = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { output -> output.trim().toIntOrNull() ?: 1 }.get().coerceAtLeast(1)
+
 abstract class CopyLicenseAsset : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -28,8 +35,8 @@ android {
         applicationId = "io.github.aetherpx.hypertorch"
         minSdk = 33
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = commitCount
+        versionName = "1.3.$commitCount"
     }
 
     val releaseSigning = providers.environmentVariable("HYPEROSTORCH_KEYSTORE").orNull?.let { path ->
