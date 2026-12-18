@@ -8,7 +8,7 @@ public record TorchSettings(int minimum, int maximum, String node) {
     public static final String GROUP = "torch_settings";
     public static final int LOGICAL_MAX = 100;
     public static final TorchSettings DEFAULTS = new TorchSettings(
-            13, 500, "/sys/class/leds/led:torch_0/brightness");
+            13, 130, "/sys/class/leds/led:torch_0/brightness");
 
     private static final String MINIMUM = "minimum";
     private static final String MAXIMUM = "maximum";

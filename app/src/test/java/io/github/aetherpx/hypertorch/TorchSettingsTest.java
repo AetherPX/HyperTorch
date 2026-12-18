@@ -24,7 +24,7 @@ public class TorchSettingsTest {
     @Test
     public void defaultConfigurationMatchesTheAdvertisedValues() {
         assertEquals(13, TorchSettings.DEFAULTS.minimum());
-        assertEquals(500, TorchSettings.DEFAULTS.maximum());
+        assertEquals(130, TorchSettings.DEFAULTS.maximum());
         assertEquals("/sys/class/leds/led:torch_0/brightness", TorchSettings.DEFAULTS.node());
     }
 

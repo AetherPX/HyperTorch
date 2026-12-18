@@ -23,7 +23,7 @@ The module does not restrict device models. Older Xiaomi phones that meet these 
 | Setting | Default |
 | --- | --- |
 | Minimum brightness | `13` |
-| Maximum brightness | `500` |
+| Maximum brightness | `130` |
 | Brightness node | `/sys/class/leds/led:torch_0/brightness` |
 
 Use positive integers with `minimum ≤ maximum` and an absolute node path under `/sys/`. A new range takes effect the next time you adjust the brightness or turn the torch on. To use a new node, turn the torch off and on again. The app follows the system language; you can also choose English or Simplified Chinese in Android's app language settings.
