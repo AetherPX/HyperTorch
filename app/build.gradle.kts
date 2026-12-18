@@ -9,27 +9,10 @@ val commitCount = providers.exec {
     isIgnoreExitValue = true
 }.standardOutput.asText.map { output -> output.trim().toIntOrNull() ?: 1 }.get().coerceAtLeast(1)
 
-abstract class CopyLicenseAsset : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val licenseFile: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val assetsDirectory: DirectoryProperty
-
-    @TaskAction
-    fun copyLicense() {
-        licenseFile.get().asFile.copyTo(assetsDirectory.file("LICENSE").get().asFile, overwrite = true)
-    }
-}
-
 android {
     namespace = "io.github.aetherpx.hypertorch"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
-
-    // Keep dexlib's redistribution notices alongside HyperTorch's own assets/LICENSE.
-    packaging.resources.excludes.remove("/LICENSE")
 
     defaultConfig {
         applicationId = "io.github.aetherpx.hypertorch"
@@ -37,7 +20,16 @@ android {
         targetSdk = 36
         versionCode = commitCount
         versionName = "1.3.$commitCount"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
+
+    packaging.resources.excludes += listOf(
+        // DexKit is a Kotlin library; these compiler metadata files are not needed at runtime.
+        "/kotlin/**",
+        "/META-INF/*.kotlin_module",
+    )
 
     val releaseSigning = providers.environmentVariable("HYPEROSTORCH_KEYSTORE").orNull?.let { path ->
         signingConfigs.create("release") {
@@ -65,17 +57,16 @@ android {
     }
 }
 
-androidComponents.onVariants { variant ->
-    val copyLicense = tasks.register<CopyLicenseAsset>("copy${variant.name.replaceFirstChar(Char::uppercaseChar)}License") {
-        licenseFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
-    }
-    variant.sources.assets?.addGeneratedSourceDirectory(copyLicense, CopyLicenseAsset::assetsDirectory)
-}
-
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
-    implementation("com.android.tools.smali:smali-dexlib2:3.0.10")
+    implementation("org.luckypray:dexkit:2.3.1")
     testImplementation("com.android.tools.smali:smali:3.0.10")
     testImplementation("junit:junit:4.13.2")
+}
+
+tasks.withType<Test>().configureEach {
+    providers.systemProperty("dexkit.library.path")
+        .orElse(providers.environmentVariable("DEXKIT_LIBRARY_PATH"))
+        .orNull?.let { systemProperty("dexkit.library.path", it) }
 }

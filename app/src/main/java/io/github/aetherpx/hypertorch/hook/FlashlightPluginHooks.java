@@ -86,8 +86,8 @@ final class FlashlightPluginHooks {
         // A 1.2.1 hot reload carries loaders but not their APK paths.
         if (paths == null) paths = module.previousPluginPaths(loader);
         if (paths.isEmpty() || paths.equals(scanned.get(loader))) return;
-        try {
-            if (installPanel(loader, module.targets(paths).panel())) scanned.put(loader, paths);
+        try (FlashlightTargets targets = module.targets(paths)) {
+            if (installPanel(loader, targets.panel())) scanned.put(loader, paths);
         } catch (IOException | RuntimeException | LinkageError error) {
             module.log(Log.WARN, TorchModule.TAG, "Cannot read flashlight plug-in DEX " + paths, error);
         }

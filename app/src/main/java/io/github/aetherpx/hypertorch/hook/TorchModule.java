@@ -13,7 +13,7 @@ import android.hardware.camera2.CameraManager;
 import android.provider.Settings;
 import android.util.Log;
 
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
+import org.luckypray.dexkit.wrap.DexMethod;
 
 import java.io.File;
 import java.io.IOException;
@@ -166,26 +166,30 @@ public final class TorchModule extends XposedModule {
             FlashlightTargets.Host ui = null;
             FlashlightTargets.Panel embedded = null;
             try {
-                symbols = targets(codePaths(targetApp));
-                ui = symbols.host();
-                if (symbols.hasPanelCommands()) embedded = symbols.panel();
-            } catch (IOException | RuntimeException | LinkageError error) {
-                log(Log.WARN, TAG, "Cannot read SystemUI DEX", error);
+                try {
+                    symbols = targets(codePaths(targetApp));
+                    ui = symbols.host();
+                    if (symbols.hasPanelCommands()) embedded = symbols.panel();
+                } catch (IOException | RuntimeException | LinkageError error) {
+                    log(Log.WARN, TAG, "Cannot read SystemUI DEX", error);
+                }
+                hostObservesTorch = ui != null && watchTorchStatus(targetLoader, ui.callback());
+                installCameraHook("setTorchMode", boolean.class, symbols, ExceptionMode.DEFAULT,
+                        chain -> interceptHostTorch(chain, (boolean) chain.getArg(1), false));
+                if (ui != null && watchTileToggle(targetLoader, ui)) {
+                    // A failure from the replacement binary Camera2 call must reach the tile. In
+                    // protective mode an exception before proceed() would run the original request.
+                    installCameraHook("turnOnTorchWithStrengthLevel", int.class, null, ExceptionMode.PASSTHROUGH,
+                            chain -> interceptHostTorch(chain, true, true));
+                }
+                if (ui == null || !watchPluginContext(targetLoader, ui.factory())) {
+                    watchLoader(PathClassLoader.class);
+                    watchLoader(DelegateLastClassLoader.class);
+                }
+                if (embedded != null) plugin.installPanel(targetLoader, embedded);
+            } finally {
+                if (symbols != null) symbols.close();
             }
-            hostObservesTorch = ui != null && watchTorchStatus(targetLoader, ui.callback());
-            installCameraHook("setTorchMode", boolean.class, symbols, ExceptionMode.DEFAULT,
-                    chain -> interceptHostTorch(chain, (boolean) chain.getArg(1), false));
-            if (ui != null && watchTileToggle(targetLoader, ui)) {
-                // A failure from the replacement binary Camera2 call must reach the tile. In
-                // protective mode an exception before proceed() would run the original request.
-                installCameraHook("turnOnTorchWithStrengthLevel", int.class, null, ExceptionMode.PASSTHROUGH,
-                        chain -> interceptHostTorch(chain, true, true));
-            }
-            if (ui == null || !watchPluginContext(targetLoader, ui.factory())) {
-                watchLoader(PathClassLoader.class);
-                watchLoader(DelegateLastClassLoader.class);
-            }
-            if (embedded != null) plugin.installPanel(targetLoader, embedded);
         }
         plugin.installKnownLoaders(targetLoader, PLUGIN.equals(targetApp.packageName) ? codePaths(targetApp) : List.of());
     }
@@ -363,7 +367,7 @@ public final class TorchModule extends XposedModule {
                 || name.equals("miuisystemuiplugin.apk") || name.equals("systemuiplugin.apk"));
     }
 
-    void deoptimizeCallers(List<? extends MethodReference> callers, ClassLoader loader) {
+    void deoptimizeCallers(List<DexMethod> callers, ClassLoader loader) {
         for (var caller : callers) {
             try {
                 deoptimize(TorchDex.bind(caller, loader));

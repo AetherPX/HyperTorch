@@ -3,6 +3,8 @@ package io.github.aetherpx.hypertorch.hook;
 import com.android.tools.smali.smali.Smali;
 import com.android.tools.smali.smali.SmaliOptions;
 
+import org.junit.Assume;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -10,7 +12,9 @@ import org.junit.rules.TemporaryFolder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -20,24 +24,48 @@ public class FlashlightTargetsTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
     private final List<String> messages = new ArrayList<>();
 
+    @Before
+    public void requireDexKitNative() {
+        if (System.getProperty("dexkit.library.path") != null) return;
+        try {
+            TorchDex.ensureNative();
+        } catch (LinkageError error) {
+            Assume.assumeNoException("DexKit host native library is unavailable", error);
+        }
+    }
+
     private String apk(String entry, String... sources) throws Exception {
-        Path dir = temporary.newFolder().toPath();
-        for (int i = 0; i < sources.length; i++) Files.writeString(dir.resolve(i + ".smali"), sources[i]);
-        var options = new SmaliOptions();
-        options.jobs = 1;
-        Path dex = temporary.newFile().toPath();
-        options.outputDexFile = dex.toString();
-        assertTrue(Smali.assemble(options, dir.toString()));
+        Map<String, String[]> entries = new LinkedHashMap<>();
+        entries.put(entry, sources);
+        return apk(entries);
+    }
+
+    private String apk(Map<String, String[]> entries) throws Exception {
         Path apk = temporary.newFile().toPath();
         try (var zip = new ZipOutputStream(Files.newOutputStream(apk))) {
-            zip.putNextEntry(new ZipEntry(entry));
-            Files.copy(dex, zip);
+            for (var entry : entries.entrySet()) {
+                Path dir = temporary.newFolder().toPath();
+                String[] sources = entry.getValue();
+                for (int i = 0; i < sources.length; i++) {
+                    Files.writeString(dir.resolve(i + ".smali"), sources[i]);
+                }
+                var options = new SmaliOptions();
+                options.jobs = 1;
+                Path dex = temporary.newFile().toPath();
+                options.outputDexFile = dex.toString();
+                assertTrue(Smali.assemble(options, dir.toString()));
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                Files.copy(dex, zip);
+                zip.closeEntry();
+            }
         }
         return apk.toString();
     }
 
     private FlashlightTargets.Panel panel(String... paths) throws Exception {
-        return new FlashlightTargets(new TorchDex(List.of(paths)), messages::add).panel();
+        try (FlashlightTargets targets = new FlashlightTargets(new TorchDex(List.of(paths)), messages::add)) {
+            return targets.panel();
+        }
     }
 
     private static String receiver(String owner, String operation) {
@@ -78,8 +106,12 @@ public class FlashlightTargetsTest {
         String decoy = receiver("Lmiui/systemui/flashlight/MiFlashlightOnSystemUiReceiver;", "operateCamera")
                 .replace("miui_flashlight_camera_id", "another_camera_id");
         String unused = receiver("Lother/Unused;", "c").replace("invoke-direct {p0, p1, p2}, Lother/Unused;->c(Landroid/content/Context;Landroid/content/Intent;)V", "nop");
-        var match = panel(apk("classes2.dex", real, decoy, unused), apk("assets/sample.dex", real)).receiver();
-        assertEquals("Lother/A;", match.method().getDefiningClass());
+        Map<String, String[]> entries = new LinkedHashMap<>();
+        entries.put("classes.dex", new String[] {decoy, unused});
+        entries.put("classes2.dex", new String[] {real});
+        entries.put("assets/sample.dex", new String[] {real});
+        var match = panel(apk(entries)).receiver();
+        assertEquals("Lother/A;", TorchDex.ownerOfMethod(match.method().toString()));
         assertEquals("b", match.method().getName());
         assertEquals(List.of("onReceive"), match.callers().stream().map(m -> m.getName()).toList());
     }
