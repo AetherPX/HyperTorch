@@ -12,9 +12,9 @@ public class TorchSettingsTest {
         TorchSettings settings = TorchSettings.DEFAULTS;
         assertEquals(0, settings.brightness(0));
         assertEquals(13, settings.brightness(1));
-        assertEquals(13, settings.brightness(10));
-        assertEquals(65, settings.brightness(50));
-        assertEquals(130, settings.brightness(100));
+        assertEquals(50, settings.brightness(10));
+        assertEquals(250, settings.brightness(50));
+        assertEquals(500, settings.brightness(100));
     }
 
     @Test
