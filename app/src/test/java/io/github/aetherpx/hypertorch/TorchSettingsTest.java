@@ -8,6 +8,14 @@ import static org.junit.Assert.assertTrue;
 
 public class TorchSettingsTest {
     private static final String NODE = TorchSettings.DEFAULTS.node();
+    private static final int[][] RANGES = {
+            {1, 1},
+            {1, 20},
+            {13, 500},
+            {80, 100},
+            {1, Integer.MAX_VALUE},
+            {Integer.MAX_VALUE - 1, Integer.MAX_VALUE},
+    };
 
     private static TorchSettings range(int minimum, int maximum) {
         return new TorchSettings(minimum, maximum, NODE);
@@ -21,59 +29,50 @@ public class TorchSettingsTest {
     }
 
     @Test
-    public void customRangeCoversMinimumToMaximumEvenly() {
-        TorchSettings settings = range(13, 500);
-        assertEquals(0, settings.brightness(0));
-        assertEquals(0, settings.brightness(-1));
-        assertEquals(13, settings.brightness(1));
-        assertEquals(17, settings.brightness(2));
-        assertEquals(254, settings.brightness(50));
-        assertEquals(500, settings.brightness(100));
-        assertEquals(500, settings.brightness(150));
-    }
-
-    @Test
-    public void customRangesWithDifferentSpansCoverTheirBounds() {
-        TorchSettings narrow = range(80, 100);
-        assertEquals(80, narrow.brightness(1));
-        assertEquals(89, narrow.brightness(50));
-        assertEquals(100, narrow.brightness(100));
-
-        TorchSettings smallSpan = range(1, 20);
-        assertEquals(1, smallSpan.brightness(1));
-        assertEquals(2, smallSpan.brightness(10));
-        assertEquals(10, smallSpan.brightness(50));
-        assertEquals(20, smallSpan.brightness(100));
-
-        TorchSettings fixed = range(50, 50);
-        assertEquals(50, fixed.brightness(1));
-        assertEquals(50, fixed.brightness(100));
-    }
-
-    @Test
-    public void customRangesRemainMonotonicAndWithinBounds() {
-        int[][] ranges = {
-                {1, 1},
-                {1, 20},
-                {13, 500},
-                {80, 100},
-                {1, Integer.MAX_VALUE},
-                {Integer.MAX_VALUE - 1, Integer.MAX_VALUE},
-        };
-        for (int[] bounds : ranges) {
+    public void positiveLevelsReachConfiguredBounds() {
+        for (int[] bounds : RANGES) {
             TorchSettings settings = range(bounds[0], bounds[1]);
+            assertEquals(0, settings.brightness(0));
+            assertEquals(0, settings.brightness(-1));
+            assertEquals(settings.minimum(), settings.brightness(1));
+            assertEquals(settings.maximum(), settings.brightness(TorchSettings.LOGICAL_MAX));
+            assertEquals(settings.maximum(), settings.brightness(TorchSettings.LOGICAL_MAX + 1));
+        }
+    }
+
+    @Test
+    public void levelsAreEvenlySpacedAcrossTheConfiguredRange() {
+        // A span divisible by 99 gives every contiguous slider step the same integer width.
+        int minimum = 100;
+        int step = 4;
+        int maximum = minimum + (TorchSettings.LOGICAL_MAX - 1) * step;
+        TorchSettings settings = range(minimum, maximum);
+        for (int level = 1; level <= TorchSettings.LOGICAL_MAX; level++) {
+            assertEquals(minimum + (level - 1) * step, settings.brightness(level));
+        }
+    }
+
+    @Test
+    public void arbitraryRangesRemainMonotonicAndWithinBounds() {
+        for (int[] bounds : RANGES) {
+            TorchSettings settings = range(bounds[0], bounds[1]);
+            int span = bounds[1] - bounds[0];
+            int maxStep = (int) (((long) span + TorchSettings.LOGICAL_MAX - 2)
+                    / (TorchSettings.LOGICAL_MAX - 1));
             int previous = 0;
-            for (int level = -1; level <= TorchSettings.LOGICAL_MAX + 1; level++) {
+            for (int level = 0; level <= TorchSettings.LOGICAL_MAX + 1; level++) {
                 int value = settings.brightness(level);
-                if (level <= 0) {
+                if (level == 0) {
                     assertEquals(0, value);
                 } else {
-                    assertTrue(value >= bounds[0] && value <= bounds[1]);
+                    assertTrue(value >= settings.minimum() && value <= settings.maximum());
                     assertTrue(value >= previous);
+                    if (level > 1) {
+                        assertTrue(value - previous <= maxStep);
+                    }
                 }
                 previous = value;
             }
-            assertEquals(bounds[1], settings.brightness(TorchSettings.LOGICAL_MAX));
         }
     }
 
@@ -88,14 +87,6 @@ public class TorchSettingsTest {
         assertEquals(1, TorchSettings.rememberedLevel(0f));
         assertEquals(100, TorchSettings.rememberedLevel(1f));
         assertEquals(100, TorchSettings.rememberedLevel(Float.NaN));
-    }
-
-    @Test
-    public void customRangeDoesNotOverflowWhenScaling() {
-        TorchSettings settings = range(50, Integer.MAX_VALUE);
-        assertEquals(1_062_895_971, settings.brightness(50));
-        assertEquals(Integer.MAX_VALUE, settings.brightness(100));
-        assertEquals(50, range(50, 50).brightness(1));
     }
 
     @Test
