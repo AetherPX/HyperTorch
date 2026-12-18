@@ -67,7 +67,9 @@ public record TorchSettings(int minimum, int maximum, String node) {
         if (level <= 0) {
             return 0;
         }
+        // Spread the positive slider levels evenly across the configured hardware range:
+        // 1 writes minimum and LOGICAL_MAX writes maximum.
         int percent = Math.min(level, LOGICAL_MAX);
-        return Math.max(minimum, (int) ((long) percent * maximum / LOGICAL_MAX));
+        return (int) (minimum + (long) (maximum - minimum) * (percent - 1) / (LOGICAL_MAX - 1));
     }
 }

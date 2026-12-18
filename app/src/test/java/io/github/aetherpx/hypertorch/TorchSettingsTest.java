@@ -21,27 +21,28 @@ public class TorchSettingsTest {
     }
 
     @Test
-    public void customRangeScalesByMaximumAndClampsAtMinimum() {
+    public void customRangeCoversMinimumToMaximumEvenly() {
         TorchSettings settings = range(13, 500);
         assertEquals(0, settings.brightness(0));
-        assertEquals(13, settings.brightness(1)); // 5 clamped to the minimum
-        assertEquals(13, settings.brightness(2)); // 10 clamped to the minimum
-        assertEquals(15, settings.brightness(3));
-        assertEquals(250, settings.brightness(50));
+        assertEquals(0, settings.brightness(-1));
+        assertEquals(13, settings.brightness(1));
+        assertEquals(17, settings.brightness(2));
+        assertEquals(254, settings.brightness(50));
         assertEquals(500, settings.brightness(100));
         assertEquals(500, settings.brightness(150));
     }
 
     @Test
-    public void customRangesWithLargeMinimumOrSmallSpanStillScale() {
+    public void customRangesWithDifferentSpansCoverTheirBounds() {
         TorchSettings narrow = range(80, 100);
-        assertEquals(80, narrow.brightness(80));
-        assertEquals(81, narrow.brightness(81));
+        assertEquals(80, narrow.brightness(1));
+        assertEquals(89, narrow.brightness(50));
         assertEquals(100, narrow.brightness(100));
 
         TorchSettings smallSpan = range(1, 20);
-        assertEquals(1, smallSpan.brightness(1)); // 0 clamped to the minimum
+        assertEquals(1, smallSpan.brightness(1));
         assertEquals(2, smallSpan.brightness(10));
+        assertEquals(10, smallSpan.brightness(50));
         assertEquals(20, smallSpan.brightness(100));
 
         TorchSettings fixed = range(50, 50);
@@ -92,7 +93,7 @@ public class TorchSettingsTest {
     @Test
     public void customRangeDoesNotOverflowWhenScaling() {
         TorchSettings settings = range(50, Integer.MAX_VALUE);
-        assertEquals(1_073_741_823, settings.brightness(50));
+        assertEquals(1_062_895_971, settings.brightness(50));
         assertEquals(Integer.MAX_VALUE, settings.brightness(100));
         assertEquals(50, range(50, 50).brightness(1));
     }
